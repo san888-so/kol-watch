@@ -23,6 +23,7 @@ import notify_line
 import dash_api
 import hr_auth
 import relay
+import eng_refresh
 
 # Railway injects PORT; locally use KOLWATCH_PORT (default 5070).
 PORT = int(os.environ.get("PORT") or os.environ.get("KOLWATCH_PORT") or "5070")
@@ -496,6 +497,7 @@ API_DOCS = {
         "/api/groups/posts?who=kol|matched|all&group=&limit=": "stored FB group posts",
         "/api/groups/hits?status=new": "Exclusive KOL breaches found in FB groups",
         "/api/comments/status": "comment pulling: per-platform done/left/cost, today's spend, cap",
+        "/api/eng_refresh": "FB/IG 3-day engagement re-read: due posts, today's spend, last run (POST /api/eng_refresh/run starts it)",
         "/api/comments?who=kol|all&hit=1&kol=&platform=&text=&post=&page=": "search stored comments",
         "/api/comments/hits?status=new|follower|ai_none": "comments that name a competitor (+ AI verdict)",
         "/api/ai/comments_pending?limit=5": "(agent) next KOL-written comments for the AI to read",
@@ -558,6 +560,7 @@ DASH_GET = {
     "/api/post": lambda q: dash_api.post_detail(int(_q1(q, "id", "0") or 0)),
     "/api/takedowns": lambda q: takedown.listing(),
     "/api/comments/status": lambda q: comments.status(),
+    "/api/eng_refresh": lambda q: eng_refresh.status(),
     "/api/groups/status": lambda q: groups.status(),
     "/api/groups/posts": lambda q: groups.posts(q),
     "/api/groups/hits": lambda q: groups.hits(_q1(q, "status", "") or None),
@@ -867,6 +870,9 @@ class Handler(BaseHTTPRequestHandler):
                 r, c = groups.configure(payload), 200
             elif path == "/api/groups/run":
                 r, c = groups.start_now(), 200
+            elif path == "/api/eng_refresh/run":
+                threading.Thread(target=eng_refresh.run_due, daemon=True).start()
+                r, c = {"started": True}, 200
             elif path == "/api/ai/comment_review":
                 r, c = comments.ai_save(payload), 200
             else:
@@ -901,6 +907,9 @@ def main():
                      daemon=True).start()
     groups.init()
     threading.Thread(target=groups.worker_thread, args=(stop,),
+                     daemon=True).start()
+    eng_refresh.init()
+    threading.Thread(target=eng_refresh.worker_thread, args=(stop,),
                      daemon=True).start()
     # Local default 127.0.0.1; on a hosted env (Railway sets PORT) bind
     # 0.0.0.0 so the platform's router can reach us. Override via env.

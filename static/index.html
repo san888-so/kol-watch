@@ -409,7 +409,7 @@ async function showPost(id){
     <dl class="kv">
       <dt>วันที่โพสต์</dt><dd>${fmtTH(p.posted_at)}</dd>
       <dt>ระบบเก็บเมื่อ</dt><dd>${fmtTH(p.scanned_at)} (${ago(p.scanned_at)})</dd>
-      <dt>ยอด</dt><dd>${ENG.some(([k]) => p[k] != null) ? ENG.filter(([k]) => p[k] != null).map(([k, l]) => `<b>${num(p[k])}</b> ${l}`).join(' · ') + `<div class="faint small">อัปเดต ${fmtTH(p.eng_at)} (${ago(p.eng_at)})</div>` : '<span class="faint">ยังไม่มี (เริ่มเก็บ 29 พ.ย. 2569)</span>'}</dd>
+      <dt>ยอด</dt><dd>${ENG.some(([k]) => p[k] != null) ? ENG.filter(([k]) => p[k] != null).map(([k, l]) => `<b>${num(p[k])}</b> ${l}`).join(' · ') + `<div class="faint small">อัปเดต ${fmtTH(p.eng_at)} (${ago(p.eng_at)})${p.eng_refresh_ok ? ' · ยอดตอนโพสต์อายุ 3 วัน' : ''}</div>` : '<span class="faint">ยังไม่มี (เริ่มเก็บ 29 พ.ย. 2569)</span>'}</dd>
       <dt>AI อ่านแล้ว</dt><dd>${a ? `${{none:'ปกติ', skip:'ข้าม', urgent:'ด่วน', watch:'เฝ้าระวัง'}[a.level] || a.level} · ${fmtTH(a.reviewed_at)}` : (p.excl ? 'ยังไม่อ่าน' : 'ไม่อ่าน (Non-Exclusive)')}</dd>
       <dt>พูดถึง Webull</dt><dd>${br.length ? br.map(h => `<span class="chip b">${esc(h.matched_keyword)}</span>`).join('') : '—'}</dd>
       <dt>แฮชแท็ก</dt><dd>${esc(p.hashtags || '—')}</dd>
