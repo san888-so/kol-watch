@@ -140,7 +140,29 @@ def _collect_via_api(channel, cid, limit):
             "posted_at": sn.get("publishedAt", ""),
             "pinned": False,
         })
+    # Engagement: one more call (1 quota unit per 50 videos).
+    try:
+        if out:
+            st = _api("videos", part="statistics",
+                      id=",".join(p["post_id"] for p in out[:50]))
+            by = {it["id"]: it.get("statistics") or {} for it in st.get("items", [])}
+            for p in out:
+                s_ = by.get(p["post_id"])
+                if s_:
+                    p["metrics"] = {
+                        "views": _int(s_.get("viewCount")),
+                        "likes": _int(s_.get("likeCount")),
+                        "comments": _int(s_.get("commentCount"))}
+    except Exception as e:  # counts are a bonus — never fail the scan on them
+        print(f"[youtube] statistics failed: {str(e)[:120]}", flush=True)
     return out
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def _collect_via_rss(cid):
@@ -156,6 +178,15 @@ def _collect_via_rss(cid):
         group = entry.find(f"{_MEDIA}group")
         desc = group.findtext(f"{_MEDIA}description") if group is not None else ""
         text = f"{title}\n{desc or ''}"
+        # The feed carries views + likes (media:community) for each video.
+        metrics = None
+        comm = group.find(f"{_MEDIA}community") if group is not None else None
+        if comm is not None:
+            stats = comm.find(f"{_MEDIA}statistics")
+            star = comm.find(f"{_MEDIA}starRating")
+            metrics = {
+                "views": _int(stats.get("views")) if stats is not None else None,
+                "likes": _int(star.get("count")) if star is not None else None}
         out.append({
             "post_id": vid,
             "url": f"https://www.youtube.com/watch?v={vid}",
@@ -163,6 +194,7 @@ def _collect_via_rss(cid):
             "hashtags": re.findall(r"#([A-Za-z0-9_฀-๿]+)", text),
             "posted_at": published,
             "pinned": False,
+            "metrics": metrics,
         })
     return out
 

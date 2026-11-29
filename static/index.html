@@ -409,6 +409,7 @@ async function showPost(id){
     <dl class="kv">
       <dt>วันที่โพสต์</dt><dd>${fmtTH(p.posted_at)}</dd>
       <dt>ระบบเก็บเมื่อ</dt><dd>${fmtTH(p.scanned_at)} (${ago(p.scanned_at)})</dd>
+      <dt>ยอด</dt><dd>${ENG.some(([k]) => p[k] != null) ? ENG.filter(([k]) => p[k] != null).map(([k, l]) => `<b>${num(p[k])}</b> ${l}`).join(' · ') + `<div class="faint small">อัปเดต ${fmtTH(p.eng_at)} (${ago(p.eng_at)})</div>` : '<span class="faint">ยังไม่มี (เริ่มเก็บ 29 พ.ย. 2569)</span>'}</dd>
       <dt>AI อ่านแล้ว</dt><dd>${a ? `${{none:'ปกติ', skip:'ข้าม', urgent:'ด่วน', watch:'เฝ้าระวัง'}[a.level] || a.level} · ${fmtTH(a.reviewed_at)}` : (p.excl ? 'ยังไม่อ่าน' : 'ไม่อ่าน (Non-Exclusive)')}</dd>
       <dt>พูดถึง Webull</dt><dd>${br.length ? br.map(h => `<span class="chip b">${esc(h.matched_keyword)}</span>`).join('') : '—'}</dd>
       <dt>แฮชแท็ก</dt><dd>${esc(p.hashtags || '—')}</dd>
@@ -872,7 +873,7 @@ async function vDb(){
       <select class="inp" name="excl"><option value="">Exclusive + Non</option><option value="excl" ${DBQ.excl === 'excl' ? 'selected' : ''}>เฉพาะ Exclusive</option><option value="non" ${DBQ.excl === 'non' ? 'selected' : ''}>เฉพาะ Non-Exclusive</option></select>
       <select class="inp" name="flag"><option value="">ทุกโพสต์</option>${[['hit', 'เจอคำคู่แข่ง'], ['urgent', 'AI ด่วน'], ['watch', 'AI เฝ้าระวัง'], ['brand', 'พูดถึง Webull']].map(([k, l]) => `<option value="${k}" ${DBQ.flag === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <input class="inp" type="date" name="from" value="${esc(DBQ.from)}" title="โพสต์ตั้งแต่"><input class="inp" type="date" name="to" value="${esc(DBQ.to)}" title="ถึง">
-      <select class="inp" name="sort">${[['posted', 'โพสต์ใหม่สุดก่อน'], ['posted_asc', 'โพสต์เก่าสุดก่อน'], ['scanned', 'เก็บล่าสุดก่อน'], ['kol', 'ชื่อ KOL']].map(([k, l]) => `<option value="${k}" ${DBQ.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="inp" name="sort">${[['posted', 'โพสต์ใหม่สุดก่อน'], ['posted_asc', 'โพสต์เก่าสุดก่อน'], ['scanned', 'เก็บล่าสุดก่อน'], ['kol', 'ชื่อ KOL'], ['likes', 'ไลก์มากสุด'], ['views', 'วิวมากสุด'], ['comments', 'คอมเมนต์มากสุด']].map(([k, l]) => `<option value="${k}" ${DBQ.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn sm">ค้นหา</button><button class="btn ghost sm" type="button" id="dbReset">ล้าง</button>
     </form>
     <div id="dbres"><div class="empty">กำลังโหลด…</div></div>
@@ -881,7 +882,7 @@ async function vDb(){
     <div class="card"><div class="hd"><div><h3>ดาวน์โหลดข้อมูล</h3><small>สำหรับเอาไปทำต่อใน Excel / Sheets หรือให้ AI วิเคราะห์</small></div></div>
       <div class="bar"><a class="btn ghost sm" href="/api/posts.csv">โพสต์ทั้งหมด (CSV)</a><a class="btn ghost sm" href="/api/export" target="_blank">ทุกตาราง (JSON)</a><a class="btn ghost sm" href="/api/export.db">ไฟล์ฐานข้อมูล (SQLite)</a><a class="btn ghost sm" href="/api/docs" target="_blank">คู่มือ API</a></div></div>
     <div class="card"><div class="hd"><div><h3>ข้อมูลในระบบมีอะไรบ้าง</h3></div></div>
-      <table><tbody>${[['kol', 'KOL', 'รายชื่อจากชีต + Exclusive/Non + Tier'], ['channel', 'ช่อง', 'ลิงก์แต่ละแพลตฟอร์มของ KOL + สถานะตรวจ'], ['seen_post', 'โพสต์', 'ทุกโพสต์ที่เก็บได้ (ข้อความ แฮชแท็ก วันที่)'],
+      <table><tbody>${[['kol', 'KOL', 'รายชื่อจากชีต + Exclusive/Non + Tier'], ['channel', 'ช่อง', 'ลิงก์แต่ละแพลตฟอร์มของ KOL + สถานะตรวจ'], ['seen_post', 'โพสต์', 'ทุกโพสต์ที่เก็บได้ (ข้อความ แฮชแท็ก วันที่ ยอดไลก์/วิว)'],
         ['hit', 'เจอคำ', 'โพสต์ที่เจอคำคู่แข่ง / คำ Webull'], ['ai_review', 'AI อ่าน', 'ผลที่ AI อ่านโพสต์ Exclusive'], ['scan_run', 'รอบตรวจ', 'ประวัติแต่ละรอบ'], ['settings', 'ตั้งค่า', 'คำ เวลา LINE ฯลฯ']]
         .map(([t, l, x]) => `<tr><td class="nw"><b>${l}</b></td><td class="small muted">${x}</td><td class="num">${num(T[t] || 0)}</td></tr>`).join('')}</tbody></table></div>
   </div>`;
@@ -890,14 +891,21 @@ async function vDb(){
   $('#dbReset').onclick = () => { DBQ = {...DBQ0}; vDb(); };
   loadDb();
 }
+// Engagement (since 29 Nov 2026): latest counts, refreshed each time a scan sees the post again.
+const ENG = [['views', 'วิว'], ['likes', 'ไลก์'], ['comments', 'คอมเมนต์'], ['shares', 'แชร์'], ['saves', 'เซฟ']];
+const kfmt = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
+function engCell(r){
+  const parts = ENG.filter(([k]) => r[k] != null && (r[k] > 0 || k === 'likes')).slice(0, 3).map(([k, l]) => `${kfmt(r[k])} ${l}`);
+  return parts.length ? parts.join('<br>') : '<span class="faint">—</span>';
+}
 async function loadDb(){
   const qs = new URLSearchParams(Object.entries(DBQ).filter(([k, v]) => v !== '' && v != null)).toString();
   const d = await J('/api/posts_q?' + qs);
   const pages = Math.max(1, Math.ceil(d.total / d.size));
   $('#dbres').innerHTML = `<div class="muted small" style="margin-bottom:6px">พบ <b>${num(d.total)}</b> โพสต์</div>
-    ${d.rows.length ? `<div class="tblwrap"><table><thead><tr><th>วันที่โพสต์</th><th>KOL</th><th>แพลตฟอร์ม</th><th>ข้อความ</th><th>ธง</th><th></th></tr></thead><tbody>
+    ${d.rows.length ? `<div class="tblwrap"><table><thead><tr><th>วันที่โพสต์</th><th>KOL</th><th>แพลตฟอร์ม</th><th>ข้อความ</th><th>ยอด</th><th>ธง</th><th></th></tr></thead><tbody>
     ${d.rows.map(r => `<tr class="click" data-post="${r.id}"><td class="nw small">${fmtTH(r.posted_at)}</td><td class="nw"><b>${esc(r.kol)}</b>${xb(r.excl)}</td><td>${pf(r.platform)}</td>
-      <td><div class="cap">${esc(r.caption || '(ไม่มีข้อความ)')}</div></td><td>${chips(r.keywords)}${chips(r.brands, 'b')}${aiTag(r.ai_level)}</td>
+      <td><div class="cap">${esc(r.caption || '(ไม่มีข้อความ)')}</div></td><td class="nw small">${engCell(r)}</td><td>${chips(r.keywords)}${chips(r.brands, 'b')}${aiTag(r.ai_level)}</td>
       <td><a class="link nw" href="${esc(r.post_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">เปิด ↗</a></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">ไม่พบโพสต์ตามเงื่อนไข</div>'}
     <div class="pager"><button class="btn ghost sm" id="dp" ${d.page <= 1 ? 'disabled' : ''}>← ก่อนหน้า</button>หน้า ${num(d.page)}/${num(pages)}<button class="btn ghost sm" id="dn" ${d.page >= pages ? 'disabled' : ''}>ถัดไป →</button></div>`;
   $('#dbres').querySelectorAll('tr[data-post]').forEach(tr => tr.onclick = () => showPost(tr.dataset.post));

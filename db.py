@@ -188,6 +188,14 @@ def init():
             c.execute("ALTER TABLE seen_post ADD COLUMN hashtags TEXT")
         if "subtitle_url" not in cols:  # TikTok auto-subtitles (speech as text)
             c.execute("ALTER TABLE seen_post ADD COLUMN subtitle_url TEXT")
+        # Engagement (San, 29 Nov 2026): latest counts the scraper returned,
+        # refreshed every time a scan sees the post again. NULL = the
+        # platform/scraper doesn't give that number (not zero).
+        for col in METRIC_COLS:
+            if col not in cols:
+                c.execute(f"ALTER TABLE seen_post ADD COLUMN {col} INTEGER")
+        if "eng_at" not in cols:
+            c.execute("ALTER TABLE seen_post ADD COLUMN eng_at TEXT")
         # Migration: tag every hit with a kind so we can split the
         # competitor watch from the client-brand report.
         hit_cols = {r["name"] for r in c.execute("PRAGMA table_info(hit)")}
@@ -374,17 +382,59 @@ def post_seen(channel_id, post_id, caption=None):
         return False
 
 
+METRIC_COLS = ("views", "likes", "comments", "shares", "saves")
+
+
+def _metric_vals(metrics):
+    """[views, likes, comments, shares, saves] as int or None."""
+    out = []
+    for k in METRIC_COLS:
+        v = (metrics or {}).get(k)
+        try:
+            v = int(v) if v is not None and v != "" else None
+        except (TypeError, ValueError):
+            v = None
+        out.append(v if v is None or v >= 0 else None)  # IG hides likes as -1
+    return out
+
+
 def mark_seen(channel_id, post_id, post_url, posted_at,
-              caption="", hashtags=None, matched=False, subtitle_url=""):
+              caption="", hashtags=None, matched=False, subtitle_url="",
+              metrics=None):
     now = datetime.now(timezone.utc).isoformat()
     tags = " ".join(hashtags or [])
+    vals = _metric_vals(metrics)
+    eng_at = now if any(v is not None for v in vals) else None
     with _lock, _conn() as c:
         c.execute("""INSERT OR IGNORE INTO seen_post
             (channel_id,post_id,post_url,posted_at,caption,hashtags,scanned_at,
-             matched,subtitle_url)
-            VALUES(?,?,?,?,?,?,?,?,?)""",
+             matched,subtitle_url,views,likes,comments,shares,saves,eng_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (channel_id, post_id, post_url, posted_at, caption, tags,
-             now, 1 if matched else 0, subtitle_url or None))
+             now, 1 if matched else 0, subtitle_url or None, *vals, eng_at))
+
+
+def update_metrics(channel_id, post_id, metrics, caption_key=""):
+    """Refresh the engagement of an already-seen post. Matched like
+    post_seen(): by post_id, else (FB re-issues ids) by caption prefix.
+    A number the scraper didn't return this time keeps its old value."""
+    vals = _metric_vals(metrics)
+    if all(v is None for v in vals):
+        return 0
+    now = datetime.now(timezone.utc).isoformat()
+    sets = ", ".join(f"{k}=COALESCE(?,{k})" for k in METRIC_COLS)
+    with _lock, _conn() as c:
+        n = c.execute(f"UPDATE seen_post SET {sets}, eng_at=? "
+                      "WHERE channel_id=? AND post_id=?",
+                      (*vals, now, channel_id, post_id)).rowcount
+        cap = (caption_key or "").strip()
+        if not n and len(cap) >= 20:
+            n = c.execute(
+                f"UPDATE seen_post SET {sets}, eng_at=? WHERE id=(SELECT id "
+                "FROM seen_post WHERE channel_id=? AND (caption=? OR "
+                "substr(caption,1,?)=?) ORDER BY id DESC LIMIT 1)",
+                (*vals, now, channel_id, cap, len(cap), cap)).rowcount
+    return n
 
 
 def import_seen(channel_id, post_id, post_url, posted_at, caption="",
@@ -407,7 +457,8 @@ def list_all_posts():
         rows = c.execute("""
             SELECT k.name AS kol_name, ch.platform AS platform,
                    sp.posted_at, sp.post_url, sp.caption, sp.hashtags,
-                   sp.matched, sp.scanned_at
+                   sp.matched, sp.scanned_at, sp.views, sp.likes,
+                   sp.comments, sp.shares, sp.saves, sp.eng_at
             FROM seen_post sp
             JOIN channel ch ON ch.id = sp.channel_id
             JOIN kol k ON k.id = ch.kol_id

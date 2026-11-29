@@ -526,7 +526,11 @@ def posts_query(q):
     order = {"posted": "(sp.posted_at='') ASC, sp.posted_at DESC",
              "posted_asc": "(sp.posted_at='') ASC, sp.posted_at ASC",
              "scanned": "sp.scanned_at DESC",
-             "kol": "k.name ASC, sp.posted_at DESC"}.get(g("sort", "posted"))
+             "kol": "k.name ASC, sp.posted_at DESC",
+             "likes": "sp.likes IS NULL, sp.likes DESC",
+             "views": "sp.views IS NULL, sp.views DESC",
+             "comments": "sp.comments IS NULL, sp.comments DESC"
+             }.get(g("sort", "posted")) or "(sp.posted_at='') ASC, sp.posted_at DESC"
     try:
         size = max(10, min(200, int(g("size", "50"))))
         page = max(1, int(g("page", "1")))
@@ -542,6 +546,7 @@ def posts_query(q):
             SELECT sp.id, k.name AS kol, k.exclusivity, ch.platform,
                    sp.posted_at, sp.scanned_at, sp.post_url,
                    substr(sp.caption,1,240) AS caption, a.level AS ai_level,
+                   sp.views, sp.likes, sp.comments, sp.shares, sp.saves, sp.eng_at,
                    (SELECT group_concat(DISTINCT h.matched_keyword) FROM hit h
                      WHERE h.channel_id=sp.channel_id AND h.post_id=sp.post_id
                        AND h.kind='competitor') AS keywords,

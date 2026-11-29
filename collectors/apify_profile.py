@@ -74,6 +74,52 @@ def _shape(item):
     }
 
 
+def _num(*vals):
+    """First value that is a real count (int/float/digit string), else None."""
+    for v in vals:
+        if isinstance(v, bool) or v is None or v == "":
+            continue
+        try:
+            return int(float(v))
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _metrics(views=None, likes=None, comments=None, shares=None, saves=None):
+    return {"views": views, "likes": likes, "comments": comments,
+            "shares": shares, "saves": saves}
+
+
+def _fb_metrics(r):
+    # apify~facebook-posts-scraper: likes = all reactions, views only on video
+    return _metrics(views=_num(r.get("viewsCount"), r.get("videoViewCount"),
+                               r.get("views")),
+                    likes=_num(r.get("likes"), r.get("reactionsCount")),
+                    comments=_num(r.get("comments"), r.get("commentsCount")),
+                    shares=_num(r.get("shares"), r.get("sharesCount")))
+
+
+def _ig_metrics(r):
+    return _metrics(views=_num(r.get("videoPlayCount"), r.get("videoViewCount")),
+                    likes=_num(r.get("likesCount")),
+                    comments=_num(r.get("commentsCount")))
+
+
+def _plus(a, b):
+    """Retweets + quotes (reposts + quotes on Threads) as one share count."""
+    return None if a is None else a + (b or 0)
+
+
+def _x_metrics(r):
+    return _metrics(views=_num(r.get("viewCount")),
+                    likes=_num(r.get("likeCount"), r.get("favoriteCount")),
+                    comments=_num(r.get("replyCount")),
+                    shares=_plus(_num(r.get("retweetCount")),
+                                 _num(r.get("quoteCount"))),
+                    saves=_num(r.get("bookmarkCount")))
+
+
 def _tiktok_subtitle(r):
     subs = [s for s in (r.get("subtitleInformation") or []) if s.get("url")]
     for pick in (lambda s: (s.get("language_code") or "").startswith("th"),
@@ -165,6 +211,11 @@ def _tiktok_fallback(prov, user, limit):
             "posted_at": r.get("create_time_date") or "",
             "pinned": False,
             "subtitle_url": None,
+            "metrics": (lambda e: _metrics(
+                views=_num(e.get("play_count")), likes=_num(e.get("digg_count")),
+                comments=_num(e.get("comment_count")),
+                shares=_num(e.get("share_count")),
+                saves=_num(e.get("collect_count"))))(r.get("engagement") or {}),
         })
     if not out:
         raise RuntimeError("TikTok ไม่พบบัญชี/ไม่มีคลิป (ชื่อบัญชีอาจเปลี่ยน ถูกปิด หรือลิงก์ในชีตผิด)")
@@ -212,6 +263,11 @@ def collect(channel, limit=10, windowed=True):
                 # agent on sanmini reads them (a KOL can plug a broker by
                 # voice without writing it in the caption).
                 "subtitle_url": _tiktok_subtitle(r),
+                "metrics": _metrics(views=_num(r.get("views"), r.get("playCount")),
+                                    likes=_num(r.get("likes"), r.get("diggCount")),
+                                    comments=_num(r.get("comments"), r.get("commentCount")),
+                                    shares=_num(r.get("shares"), r.get("shareCount")),
+                                    saves=_num(r.get("bookmarks"), r.get("collectCount"))),
             })
         return out
 
@@ -230,7 +286,8 @@ def collect(channel, limit=10, windowed=True):
             payload["resultsLimit"] = max(limit, 25)
             payload["onlyPostsNewerThan"] = f"{_window_hours(channel)} hours"
         raw = _apify_errors(prov._call_actor_sync(ACTORS["instagram_general"], payload))
-        return [_shape(normalize_ig_post(r, "apify")) for r in raw[:payload["resultsLimit"]]]
+        return [dict(_shape(normalize_ig_post(r, "apify")), metrics=_ig_metrics(r))
+                for r in raw[:payload["resultsLimit"]]]
 
     if platform == "facebook":
         payload = {"startUrls": [{"url": url}], "resultsLimit": limit}
@@ -242,6 +299,7 @@ def collect(channel, limit=10, windowed=True):
         for r in raw[:payload["resultsLimit"]]:
             post = _shape(normalize_fb_post(r, "apify"))
             post["extra"] = _fb_extra_text(r)  # scanned with the caption
+            post["metrics"] = _fb_metrics(r)
             out.append(post)
         return out
 
@@ -261,7 +319,8 @@ def collect(channel, limit=10, windowed=True):
             # with no id — keeping it made the channel look "ok" for months
             # (เจต's @jadenipat7 → @jadejoodfire, Sep–Nov 2026). Drop it so
             # the scan gets 0 posts and marks the channel blocked.
-            out = [_shape(normalize_x_tweet(r, "apify")) for r in raw[:n]]
+            out = [dict(_shape(normalize_x_tweet(r, "apify")), metrics=_x_metrics(r))
+                   for r in raw[:n]]
             return [p for p in out
                     if p["post_id"] and "/status/" in (p["url"] or "")]
 
@@ -309,6 +368,11 @@ def collect(channel, limit=10, windowed=True):
                 "hashtags": re.findall(r"#([^\s#]+)", text),
                 "posted_at": p.get("postedAt") or "",
                 "pinned": False,
+                "metrics": _metrics(
+                    views=_num(p.get("viewCount")), likes=_num(p.get("likeCount")),
+                    comments=_num(p.get("replyCount")),
+                    shares=_plus(_num(p.get("repostCount")),
+                                 _num(p.get("quoteCount")))),
             })
         return out
 

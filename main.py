@@ -738,13 +738,18 @@ class Handler(BaseHTTPRequestHandler):
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["kol_name", "platform", "posted_at", "post_url",
-                    "caption", "hashtags", "matched", "scanned_at"])
+                    "caption", "hashtags", "matched", "scanned_at",
+                    "views", "likes", "comments", "shares", "saves",
+                    "engagement_at"])
         for p in db.list_all_posts():
             w.writerow([p["kol_name"], p["platform"], p.get("posted_at", ""),
                         p.get("post_url", ""),
                         (p.get("caption") or "").replace("\n", " "),
                         p.get("hashtags", ""), p.get("matched", 0),
-                        p.get("scanned_at", "")])
+                        p.get("scanned_at", ""),
+                        *["" if p.get(k) is None else p[k] for k in
+                          ("views", "likes", "comments", "shares", "saves")],
+                        p.get("eng_at") or ""])
         body = ("﻿" + buf.getvalue()).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/csv; charset=utf-8")

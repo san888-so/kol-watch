@@ -386,7 +386,16 @@ def run_once(triggered_by="manual", only_before=None, exclusive_only=False):
                 # Dedupe key: the caption, or (empty caption, e.g. a plain
                 # FB share) the start of the extra text.
                 key = base if len(base) >= 20 else text[:300]
-                if not pid or db.post_seen(ch["id"], pid, key):
+                if not pid:
+                    continue
+                if db.post_seen(ch["id"], pid, key):
+                    # Seen before: just refresh its likes/views/... so the
+                    # numbers grow with the post (San, 29 Nov 2026).
+                    if p.get("metrics"):
+                        try:
+                            db.update_metrics(ch["id"], pid, p["metrics"], key)
+                        except Exception:
+                            traceback.print_exc()
                     continue
                 p = dict(p, caption=text)
                 new_posts += 1
@@ -418,7 +427,8 @@ def run_once(triggered_by="manual", only_before=None, exclusive_only=False):
                              caption=p.get("caption", ""),
                              hashtags=p.get("hashtags", []),
                              matched=bool(found),
-                             subtitle_url=p.get("subtitle_url", ""))
+                             subtitle_url=p.get("subtitle_url", ""),
+                             metrics=p.get("metrics"))
                 new_hits = []   # (hit id, match) — one LINE card per post
                 for f in found:
                     # Skip if this post+keyword was already flagged (any
