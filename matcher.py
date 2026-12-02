@@ -1,9 +1,11 @@
 """Competitor-keyword matcher — Thai + English, evasion-aware.
 
 Scans caption + hashtags for watchlist terms. Handles common evasion:
-lowercase, NFKC, zero-width removal, whitespace collapse, leetspeak
-(0->o 1->l 3->e 4->a 5->s 7->t @->a $->s), and a space-stripped pass
-to catch "m o o m o o" / "moo moo".
+lowercase, NFKC, zero-width removal, whitespace collapse, look-alike
+Cyrillic/Greek letters ("Мооmоо"), leetspeak (0->o 1->l 3->e 4->a 5->s 7->t
+@->a $->s !->i |->l, checked alongside the plain text so "@dime" still
+matches), letter-by-letter spellings with any separator ("m.o.o.m.o.o",
+"d-i-m-e", "ไ ด ม์"), and a space-stripped pass for "moo moo".
 """
 import json
 import re
@@ -13,8 +15,30 @@ import db
 
 _ZW = dict.fromkeys(map(ord, "​‌‍⁠﻿­"), None)
 _LEET = str.maketrans({"0": "o", "1": "l", "3": "e", "4": "a",
-                       "5": "s", "7": "t", "@": "a", "$": "s"})
+                       "5": "s", "7": "t", "@": "a", "$": "s",
+                       "!": "i", "|": "l"})
 _THAI = re.compile(r"[฀-๿]")
+
+# Look-alike letters from other scripts (Cyrillic / Greek) that render like
+# Latin — "Мооmоо" typed with Cyrillic М/о slips past a plain Latin match.
+_HOMO = str.maketrans({
+    "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h", "о": "o",
+    "р": "p", "с": "c", "т": "t", "у": "y", "х": "x", "і": "i", "ј": "j",
+    "ѕ": "s", "ԁ": "d", "ɡ": "g", "ӏ": "l",
+    "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p",
+    "τ": "t", "υ": "u", "χ": "x",
+})
+
+# One letter, a separator, one letter, ... ("m.o.o.m.o.o", "d-i-m-e",
+# "ไ ด ม์") — the separator may be space, punctuation or an emoji. Such runs
+# are glued back together before matching. Thai tokens may be 2 chars (a
+# consonant + its vowel/tone mark).
+_SEP = r"(?:[^\w฀-๿]|_)+"
+_SPACED_LATIN = re.compile(
+    r"(?<![a-z0-9])[a-z0-9](?:" + _SEP + r"[a-z0-9]){2,}(?![a-z0-9])")
+_SPACED_THAI = re.compile(
+    r"(?<![฀-๿])[฀-๿]{1,2}(?:" + _SEP + r"[฀-๿]{1,2}){2,}(?![฀-๿])")
+_NOT_LETTER = re.compile(r"[^0-9a-z฀-๿]+")
 
 # Ordinary Thai words that contain a competitor variant as a substring
 # (Thai has no spaces, so plain substring matching can't tell them apart).
@@ -37,10 +61,22 @@ def _exclude_words():
     return sorted({_norm(w) for w in words if _norm(w)}, key=len, reverse=True)
 
 
-def _norm(s):
+def _base(s):
+    """NFKC + zero-width removal + lowercase + look-alike letters — but no
+    leetspeak, so "@dime" and "dime!" keep their real letters."""
     s = unicodedata.normalize("NFKC", s or "")
-    s = s.translate(_ZW).lower().translate(_LEET)
+    s = s.translate(_ZW).lower().translate(_HOMO)
     return re.sub(r"\s+", " ", s).strip()
+
+
+def _norm(s):
+    return _base(s).translate(_LEET)
+
+
+def _glue_spaced(text):
+    """Join letter-by-letter spellings: "m.o.o.m.o.o" -> "moomoo"."""
+    text = _SPACED_LATIN.sub(lambda m: _NOT_LETTER.sub("", m.group(0)), text)
+    return _SPACED_THAI.sub(lambda m: _NOT_LETTER.sub("", m.group(0)), text)
 
 
 def get_watchlist():
@@ -127,21 +163,39 @@ def get_client_brands():
         return {}
 
 
-def _variant_hits(text, text_nospace, variant):
-    """Return True if a normalized variant appears in the text.
+def _variant_hits(views, variant):
+    """Return True if a variant appears in any normalized view of the text.
 
+    `views` is a list of (text, text_nospace) pairs — the plain text and the
+    leetspeak-decoded text, each with letter-by-letter spellings glued.
     Thai variants: plain substring (Thai has no word boundaries).
     Latin variants: word-ish boundary so 'dime' doesn't fire inside
     'dimension'; also test the space-stripped text for 'm o o m o o'.
     """
-    v = _norm(variant)
-    if not v:
-        return False
-    if _THAI.search(v):
-        return v in text
-    vns = v.replace(" ", "")
-    pat = re.compile(r"(?<![a-z0-9])" + re.escape(vns) + r"(?![a-z0-9])")
-    return bool(pat.search(text) or pat.search(text_nospace))
+    forms = {f for f in (_base(variant), _norm(variant)) if f}
+    for v in forms:
+        if _THAI.search(v):
+            if any(v in text for text, _ in views):
+                return True
+            continue
+        vns = v.replace(" ", "")
+        pat = re.compile(r"(?<![a-z0-9])" + re.escape(vns) + r"(?![a-z0-9])")
+        if any(pat.search(t) or pat.search(tns) for t, tns in views):
+            return True
+    return False
+
+
+def _views(raw):
+    """Normalized views of a post: without and with leetspeak decoding, so
+    "@dime" (plain) and "d1me" / "D!me" (leet) are both caught."""
+    excl = _exclude_words()
+    out = []
+    for text in {_base(raw), _norm(raw)}:
+        for w in excl:
+            text = text.replace(w, " ")
+        text = _glue_spaced(text)
+        out.append((text, text.replace(" ", "")))
+    return out
 
 
 def scan(caption, hashtags, watchlist=None):
@@ -154,14 +208,11 @@ def scan(caption, hashtags, watchlist=None):
     parts = [caption or ""]
     parts += [("#" + h) for h in (hashtags or [])]
     raw = "  ".join(parts)
-    text = _norm(raw)
-    for w in _exclude_words():
-        text = text.replace(w, " ")
-    text_nospace = text.replace(" ", "")
+    views = _views(raw)
     hits = []
     for keyword, variants in watchlist.items():
         for variant in ([keyword] + list(variants)):
-            if _variant_hits(text, text_nospace, variant):
+            if _variant_hits(views, variant):
                 hits.append({
                     "keyword": keyword,
                     "variant": variant,

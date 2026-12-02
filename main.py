@@ -476,7 +476,8 @@ def api_settings(payload):
               "ai_review_enabled", "ai_alerts_enabled",
               "ai_alert_max_age_days", "ai_review_policy",
               "extra_channels", "exclusive_override", "hr_users",
-              "relay_channels", "relay_max_age_h"):
+              "relay_channels", "relay_max_age_h",
+              "kol_rules", "watchlist_domains", "link_check_enabled"):
         if k in payload:
             db.set_setting(k, payload[k])
     if payload.get("line_token"):

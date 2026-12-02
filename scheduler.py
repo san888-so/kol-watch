@@ -23,6 +23,7 @@ import notify_line
 import alert_card
 import collectors
 import dca_report
+import linkcheck
 
 PROGRESS = {"running": False, "current": "", "done": 0, "total": 0,
             "last_run": None, "summary": ""}
@@ -311,6 +312,7 @@ def run_once(triggered_by="manual", only_before=None, exclusive_only=False):
     comp_posts = []   # one entry per post with a new competitor hit (digest list)
     brand_wl = matcher.get_client_brands()
     unbranded_wl = matcher.get_unbranded_watchlist()
+    comp_wl = matcher.get_watchlist()
     def _fetch(ch):
         posts = _collect_with_retry(ch, limit)
         # A busy X account can tweet more than one page between two
@@ -412,6 +414,16 @@ def run_once(triggered_by="manual", only_before=None, exclusive_only=False):
                 # They also need a sign-up/referral/promo signal: a plain
                 # article about US stocks is not an alert (the AI reviewer
                 # still reads it, so a disguised ad is not lost).
+                # Short links / bio-link pages that lead to a competitor's
+                # own site ("สมัครที่ลิงก์นี้ bit.ly/..."), even when the
+                # caption never names the brand.
+                if is_excl:
+                    try:
+                        found += linkcheck.scan(
+                            p.get("caption", ""), comp_wl,
+                            skip_brands=[f["keyword"] for f in found])
+                    except Exception:
+                        traceback.print_exc()
                 if is_excl and unbranded_wl and not bf and not found:
                     broad = matcher.scan(p.get("caption", ""),
                                          p.get("hashtags", []),
