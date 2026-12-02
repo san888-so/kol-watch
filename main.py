@@ -24,6 +24,7 @@ import dash_api
 import hr_auth
 import relay
 import eng_refresh
+import mcp
 
 # Railway injects PORT; locally use KOLWATCH_PORT (default 5070).
 PORT = int(os.environ.get("PORT") or os.environ.get("KOLWATCH_PORT") or "5070")
@@ -62,11 +63,16 @@ def _check_login(u, p):
     return ok
 
 
-def _api_key_user(handler):
+def _api_key(handler):
     key = handler.headers.get("X-API-Key", "") or ""
     auth = handler.headers.get("Authorization", "") or ""
     if auth.lower().startswith("bearer "):
         key = auth[7:].strip()
+    return key
+
+
+def _api_key_user(handler):
+    key = _api_key(handler)
     if not key:
         return None
     for k, user in API_KEYS.items():
@@ -480,6 +486,7 @@ def api_settings(payload):
 
 API_DOCS = {
     "auth": "Header 'Authorization: Bearer <API key>' (or X-API-Key), or log in on the web",
+    "mcp": "POST /mcp — Claude MCP (Streamable HTTP, JSON). Same API key as Bearer. claude mcp add --transport http kol-watch <url>/mcp --header 'Authorization: Bearer <key>'",
     "GET": {
         "/api/state": "overview: KOLs, channels, hits, settings, last runs",
         "/api/overview": "home page numbers: tiles, 14-day series, items needing attention",
@@ -638,6 +645,10 @@ class Handler(BaseHTTPRequestHandler):
                 ok, info = health.check()
                 self._json(200 if ok else 503, info)
                 return
+            if path == "/mcp":       # MCP is POST-only (no SSE stream)
+                self.send_response(405); self.send_header("Allow", "POST")
+                self.send_header("Content-Length", "0"); self.end_headers()
+                return
             if path == "/login":
                 q = parse_qs(urlparse(self.path).query)
                 msg = {"failed": "เข้าด้วย LINE ไม่สำเร็จ ลองอีกครั้งหรือใช้รหัสผ่าน SO! HR",
@@ -792,6 +803,9 @@ class Handler(BaseHTTPRequestHandler):
                 traceback.print_exc()
             # LINE just wants a 200 — body content is ignored.
             self.send_response(200); self.send_header("Content-Length", "0"); self.end_headers()
+            return
+        if path == "/mcp":           # Claude MCP — API key only (see mcp.py)
+            mcp.serve(self, PORT, _api_key_user(self), _api_key(self))
             return
         if path == "/login":
             n = int(self.headers.get("Content-Length", "0"))
