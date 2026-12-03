@@ -29,6 +29,7 @@ import json
 import os
 import random
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -240,6 +241,7 @@ def _headless():
 
 
 def cmd_check(args):
+    _watchdog(5 * 60)
     b, page = _headless()
     try:
         page.goto("https://www.facebook.com/", wait_until="load", timeout=40)
@@ -251,10 +253,29 @@ def cmd_check(args):
         b.close()
 
 
+RUN_LIMIT_S = 15 * 60   # a normal run takes ~1 min; anything longer is stuck
+
+
+def _watchdog(limit_s):
+    """Abort a stuck run: the exception unwinds into `finally: b.close()`, which
+    kills Chrome and all its helpers. SIGTERM (e.g. kill from cron/launchd) is
+    turned into the same clean exit so Chrome never outlives the script."""
+    def _timeout(signum, frame):
+        raise TimeoutError(f"fb_relay ค้างเกิน {limit_s // 60} นาที — ตัดทิ้งและปิด Chrome")
+
+    def _term(signum, frame):
+        raise SystemExit(f"fb_relay ถูกสั่งหยุด (signal {signum})")
+
+    signal.signal(signal.SIGALRM, _timeout)
+    signal.signal(signal.SIGTERM, _term)
+    signal.alarm(limit_s)
+
+
 def cmd_run(args):
     conf = load_conf()
     if args.jitter:
         time.sleep(random.random() * args.jitter * 60)
+    _watchdog(RUN_LIMIT_S)
     b, page = _headless()
     rc = 0
     try:
@@ -294,7 +315,17 @@ def cmd_run(args):
                         log("  push failed too:", e2)
             time.sleep(5 + random.random() * 10)
         save_cookies(page)   # FB rotates some cookies; keep the fresh ones
+    except TimeoutError as e:
+        rc = 1
+        log("ERROR", e)
+        if not args.dry:
+            for u in conf["pages"]:
+                try:
+                    push(conf, u, [], ok=False, error=str(e)[:300])
+                except Exception:
+                    pass
     finally:
+        signal.alarm(0)
         b.close()
     return rc
 
