@@ -1,9 +1,11 @@
 """Comments under KOL posts — pull, store, keyword-check (San, 24 Nov 2026).
 
 Exclusive KOLs only (setting `comments_scope`), every post since
-`comments_from` (default 2026-01-01). Each post is fetched twice at most:
-pass 1 once the post is 2 days old (the backfill takes every older post at
-once), pass 2 at 7 days old if pass 1 ran before the post was 6 days old.
+`comments_from`. Each post is fetched twice (San, 3 Dec 2026):
+pass 1 as soon as the post scan finds it — page owners often put the
+sign-up link in their own first comment — and pass 2 once the post is
+`comments_pass2_days` old (default 3), when most people have commented.
+A post first read when it was already older than that gets no pass 2.
 
 Collectors (no LLM):
   facebook  apify~facebook-comments-scraper   $0.0017 / comment
@@ -174,28 +176,35 @@ def _scope_sql():
     return " AND lower(COALESCE(k.exclusivity,'')) NOT LIKE '%non%'"
 
 
+def _pass2_days():
+    try:
+        return max(float(_s("comments_pass2_days", "3") or "3"), 0.5)
+    except ValueError:
+        return 3.0
+
+
 def due_posts(platform, limit, now=None, count=False):
-    """Posts whose comments should be fetched now (pass 1 or pass 2)."""
+    """Posts whose comments should be fetched now.
+
+    pass 1: never read yet — right away, so the owner's own first comment
+            (often the sign-up link) is caught with the post itself.
+    pass 2: read once, now `comments_pass2_days` old, and that first read
+            was before that age (FB then asks only for newer comments).
+    Optional extra re-reads of young posts every `comments_young_every_min`
+    (0 = off, the default since 3 Dec 2026).
+    """
     now = now or datetime.now(timezone.utc)
     frm = _s("comments_from", "2026-01-01")[:10]
-    p1_before = (now - timedelta(days=2)).isoformat()
-    p2_before = (now - timedelta(days=7)).isoformat()
-    # Hourly mode (db.hourly_until): posts still young are read again every
-    # hour — Facebook up to 2 days old (charged per NEW comment only), the
-    # others (no time filter, every read pays again) up to 1 day old.
-    # After it ends they are read every `comments_young_every_min` (San,
-    # 28 Nov 2026: every 2 hours from 1 Dec; 0 = only the day-2/day-7
-    # passes). A little under the round so a 15-min worker tick never
-    # pushes a read to the next cycle.
+    p2_days = _pass2_days()
+    p2_before = (now - timedelta(days=p2_days)).isoformat()
+    try:
+        every = int(_s("comments_young_every_min", "0") or "0")
+    except ValueError:
+        every = 0
     if db.hourly_until():
         every = 55
-    else:
-        try:
-            every = int(_s("comments_young_every_min", "115") or "0")
-        except ValueError:
-            every = 115
     if every > 0:
-        h_from = (now - timedelta(days=2 if platform == "facebook" else 1)).isoformat()
+        h_from = (now - timedelta(days=min(p2_days, 2))).isoformat()
         h_stale = (now - timedelta(minutes=every)).isoformat()
     else:
         h_from, h_stale = "9999", ""
@@ -205,7 +214,7 @@ def due_posts(platform, limit, now=None, count=False):
                    ch.channel_id_cache, k.name kol_name,
                    cf.passes, cf.last_fetched"""
         tail = "" if count else "ORDER BY sp.posted_at DESC LIMIT ?"
-        args = [platform, frm, p1_before, p2_before, h_from, h_stale] + ([] if count else [limit])
+        args = [platform, frm, p2_before, p2_days - 0.25, h_from, h_stale] + ([] if count else [limit])
         rows = c.execute(f"""
             SELECT {cols}
             FROM seen_post sp
@@ -217,12 +226,11 @@ def due_posts(platform, limit, now=None, count=False):
               AND substr(sp.posted_at,1,10) >= ?
               AND sp.post_url LIKE 'http%'
               AND (
-                (cf.seen_post_id IS NULL AND sp.posted_at <= ?)
+                cf.seen_post_id IS NULL
                 OR (cf.status IN ('retry','error') AND cf.attempts < 3)
-                OR (cf.status='ok' AND cf.passes>=1 AND sp.posted_at <= ?
-                    AND julianday(cf.last_fetched) - julianday(sp.posted_at) < 6)
-                OR (sp.posted_at >= ? AND (cf.seen_post_id IS NULL
-                    OR (cf.status='ok' AND cf.last_fetched <= ?)))
+                OR (cf.status='ok' AND cf.passes=1 AND sp.posted_at <= ?
+                    AND julianday(cf.last_fetched) - julianday(sp.posted_at) < ?)
+                OR (sp.posted_at >= ? AND cf.status='ok' AND cf.last_fetched <= ?)
               )
             {tail}""", args).fetchall()
         if count:
@@ -355,7 +363,7 @@ def _fetch_apify(platform, posts):
     if not urls:
         return {}, 0.0, {}
     since = None
-    # pass 2: only comments newer than the first fetch (FB charges per comment)
+    # re-reads (pass 2): only comments newer than the first fetch (FB charges per comment)
     if all(p.get("passes") for p in posts):
         t = datetime.fromisoformat(min(p["last_fetched"] for p in posts)) - timedelta(minutes=10)
         since = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1088,7 +1096,7 @@ def hits(status=None):
 def configure(payload):
     for k in ("comments_enabled", "comments_platforms", "comments_daily_usd",
               "comments_scope", "comments_from", "comments_apify_reserve_usd",
-              "comments_young_every_min"):
+              "comments_young_every_min", "comments_pass2_days"):
         if k in payload:
             db.set_setting(k, str(payload[k]))
     if enabled():
