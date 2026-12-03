@@ -691,11 +691,84 @@ def _apify_budget_line():
             return (f"⛔ Apify ใช้ครบเพดาน ${used:.0f}/${cap:.0f} แล้ว — "
                     f"TikTok/IG/FB/X หยุดสแกนจนถึง {end} (ต้องเพิ่มเพดาน)")
         if used >= cap * 0.6 or left < 10:
-            return (f"💸 Apify ใช้ไป ${used:.0f}/${cap:.0f} (~${per_day:.0f}/วัน) — "
-                    f"อีก ~{left:.0f} วันเต็มเพดาน (รอบบิลจบ {end})")
+            return _apify_outlook(tok, used, cap, per_day, end, now)
     except Exception:
         traceback.print_exc()
     return ""
+
+
+_PAUSABLE_IDS = {}
+
+
+def _spend_24h(tok):
+    """(all, pausable) Apify $ over the last 24 h, from the run list itself.
+    Pausable = the actors of the jobs that stop by themselves once the credit
+    left falls under the reserve: comments and FB groups."""
+    import comments
+    import groups
+    from urllib.request import urlopen
+    names = list(comments.ACTORS.values()) + [groups.ACTOR]
+    for n in names:
+        if n not in _PAUSABLE_IDS:
+            with urlopen(f"https://api.apify.com/v2/acts/{n}?token={tok}",
+                         timeout=15) as r:
+                _PAUSABLE_IDS[n] = json.loads(r.read().decode("utf-8"))["data"]["id"]
+    ids = set(_PAUSABLE_IDS.values())
+    since = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
+    total = pausable = 0.0
+    for page in range(10):
+        with urlopen("https://api.apify.com/v2/actor-runs?desc=1&limit=1000"
+                     f"&offset={page * 1000}&token={tok}", timeout=30) as r:
+            items = json.loads(r.read().decode("utf-8"))["data"]["items"]
+        for it in items:
+            if (it.get("startedAt") or "") < since:
+                return total, pausable
+            usd = float(it.get("usageTotalUsd") or 0)
+            total += usd
+            if it.get("actId") in ids:
+                pausable += usd
+        if len(items) < 1000:
+            break
+    return total, pausable
+
+
+def _apify_outlook(tok, used, cap, per_day, end, now):
+    """One honest line: comments and FB groups pause by themselves at the
+    reserve, so the question is whether the post scans alone last until the
+    billing cycle ends — not when the account hits the cap."""
+    try:
+        import comments
+        reserve = comments.reserve_usd()
+    except Exception:
+        reserve = 300.0
+    room = cap - used
+    try:
+        total24, pausable24 = _spend_24h(tok)
+        if total24 > 0:
+            per_day = total24
+        scan_per_day = max(total24 - pausable24, 0.5)
+    except Exception:
+        traceback.print_exc()
+        scan_per_day = per_day          # can't split: assume nothing pauses
+    cycle_end = datetime.fromisoformat(end + "T23:59:59+00:00")
+    days_to_end = max((cycle_end - now).total_seconds() / 86400, 0)
+    if room > reserve:
+        to_pause = (room - reserve) / per_day if per_day > 0 else 999
+        lasts = to_pause + reserve / scan_per_day
+        pause_txt = (f"คอมเมนต์/กลุ่ม FB จะพักเองเมื่อเหลือ ${reserve:.0f} "
+                     f"(~อีก {to_pause:.0f} วัน)")
+    else:
+        lasts = room / scan_per_day
+        pause_txt = f"คอมเมนต์/กลุ่ม FB พักรอเครดิตอยู่ (กันไว้ ${reserve:.0f})"
+    ok = lasts >= days_to_end
+    until = (now + timedelta(days=min(lasts, 999))).astimezone(
+        timezone(timedelta(hours=7))).strftime("%d/%m")
+    verdict = (f"✅ สแกนโพสต์ (~${scan_per_day:.0f}/วัน) พอถึงรอบบิลจบ {end}"
+               if ok else
+               f"⚠️ สแกนโพสต์ (~${scan_per_day:.0f}/วัน) พอถึงแค่ ~{until} "
+               f"แต่รอบบิลจบ {end} — ต้องเพิ่มเพดาน")
+    return (f"💸 Apify ใช้ไป ${used:.0f}/${cap:.0f} (~${per_day:.0f}/วัน) · "
+            f"{pause_txt}\n   {verdict}")
 
 
 def _load_fired(key):
