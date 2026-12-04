@@ -204,7 +204,10 @@ def due_posts(platform, limit, now=None, count=False):
     if db.hourly_until():
         every = 55
     if every > 0:
-        h_from = (now - timedelta(days=min(p2_days, 2))).isoformat()
+        # Facebook charges only for NEW comments, so young re-reads go up to
+        # 2 days; the others pay for every comment on every read: 1 day.
+        young_days = 2 if platform == "facebook" else 1
+        h_from = (now - timedelta(days=min(p2_days, young_days))).isoformat()
         h_stale = (now - timedelta(minutes=every)).isoformat()
     else:
         h_from, h_stale = "9999", ""
@@ -228,7 +231,7 @@ def due_posts(platform, limit, now=None, count=False):
               AND (
                 cf.seen_post_id IS NULL
                 OR (cf.status IN ('retry','error') AND cf.attempts < 3)
-                OR (cf.status='ok' AND cf.passes=1 AND sp.posted_at <= ?
+                OR (cf.status='ok' AND cf.passes>=1 AND sp.posted_at <= ?
                     AND julianday(cf.last_fetched) - julianday(sp.posted_at) < ?)
                 OR (sp.posted_at >= ? AND cf.status='ok' AND cf.last_fetched <= ?)
               )
