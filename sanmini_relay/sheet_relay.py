@@ -123,7 +123,8 @@ def cmd_auth(args):
         "code_challenge_method": "S256"})
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print("Opening Google's Allow page (if it doesn't open, paste this):\n" + url)
-    webbrowser.open(url)
+    if not os.environ.get("SHEET_RELAY_NO_BROWSER"):
+        webbrowser.open(url)
     t0 = time.time()
     while not got and time.time() - t0 < 600:
         time.sleep(0.5)

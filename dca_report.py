@@ -238,6 +238,32 @@ _MAX_COLS = 200
 _MAX_CELL = 500
 
 
+def _known_status(v):
+    v = (v or "").strip()
+    return (v == PUBLISHED or v in SCHEDULED or v in INPROG_LABEL
+            or v.startswith(REJECTED_PREFIX))
+
+
+def _pick_review_col(data_rows):
+    """The "Status" header spans two cells in the client sheet: the first
+    column holds the Webull owner (King, Dream, Book…), the real status
+    (Published, Wait for 1st Draft…) is in the blank-headed column right
+    after it (seen 4 Dec 2026). Use whichever neighbour holds the most
+    known status values."""
+    global COL_REVIEW
+    best, best_n = COL_REVIEW, -1
+    for idx in (COL_REVIEW, COL_REVIEW + 1, COL_REVIEW - 1):
+        if idx < 0:
+            continue
+        n = sum(1 for r in data_rows if _known_status(_cell(r, idx)))
+        if n > best_n:
+            best, best_n = idx, n
+    if best != COL_REVIEW and best_n > 0:
+        print(f"[dca_report] COL_REVIEW: {COL_REVIEW} -> {best} "
+              f"(the column that holds the statuses)", flush=True)
+        COL_REVIEW = best
+
+
 def _relay_path():
     import db
     return os.path.join(db.DATA_DIR, RELAY_FILE)
@@ -338,6 +364,7 @@ def fetch_rows(sheet_id=SHEET_ID, attempts=3):
     if pushed is not None:
         if len(pushed) > HDR_ROW and sheet_id == SHEET_ID:
             _resolve_cols(pushed[HDR_ROW])
+            _pick_review_col(pushed[HDR_ROW + 1:])
         return pushed[HDR_ROW + 1:]
     url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx"
     last = None
@@ -348,6 +375,7 @@ def fetch_rows(sheet_id=SHEET_ID, attempts=3):
             all_rows = list(wb[SHEET_TAB].iter_rows(values_only=True))
             if len(all_rows) > HDR_ROW and sheet_id == SHEET_ID:
                 _resolve_cols(all_rows[HDR_ROW])
+                _pick_review_col(all_rows[HDR_ROW + 1:])
             return all_rows[HDR_ROW + 1:]
         except Exception as e:
             last = e
