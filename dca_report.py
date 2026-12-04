@@ -8,6 +8,7 @@ Run:  python3 dca_report.py            # broadcast
       python3 dca_report.py --dry      # print only, no send
 """
 import io
+import os
 import sys
 import json
 import datetime
@@ -187,13 +188,17 @@ def _parse_dt(s):
 
 
 # Map column labels (normalized) -> which module-level COL_* they update.
-# Used by _resolve_cols() to rebind indices from the header row.
+# Used by _resolve_cols() to rebind indices from the header row. A target
+# with two labels takes the first one the header has: the sheet renamed
+# "Review Status" to "Status" and "a Name" to "Name" (seen 4 Dec 2026).
 _COL_LABELS = {
     "code": "COL_CODE",
     "a name": "COL_NAME",
+    "name": "COL_NAME",
     "phase": "COL_PHASE",
     "name + content": "COL_NAMECONTENT",
     "review status": "COL_REVIEW",
+    "status": "COL_REVIEW",
     "last update": "COL_LASTUPDATE",
 }
 
@@ -202,12 +207,15 @@ def _resolve_cols(header, sheet_label=""):
     """Re-bind module-level COL_* from header text. Robust to inserted /
     reordered columns — the sheet has already shifted once and the report
     silently mis-read for a week."""
-    hits = {}
+    first = {}                     # label -> first column with that header
     for i, h in enumerate(header):
         key = (str(h) if h is not None else "").strip().lower()
-        target = _COL_LABELS.get(key)
-        if target and target not in hits:
-            hits[target] = i
+        if key in _COL_LABELS and key not in first:
+            first[key] = i
+    hits = {}
+    for label, target in _COL_LABELS.items():   # dict order = preference
+        if label in first and target not in hits:
+            hits[target] = first[label]
     for target, idx in hits.items():
         g = globals()
         old = g.get(target)
@@ -217,12 +225,120 @@ def _resolve_cols(header, sheet_label=""):
             g[target] = idx
 
 
+# ------------------------------------------------------------ sanmini relay
+# Since 23 Nov 2026 the client's sheet is no longer open to anyone with the
+# link, so the export above answers 401. sanmini reads the tab with a
+# read-only Google token (sanmini_relay/sheet_relay.py) and POSTs the rows
+# to /api/dca_rows; the report uses them while they are fresh. The sheet's
+# sharing is never changed and nothing is made public.
+RELAY_FILE = "dca_rows.json"
+RELAY_MAX_AGE_H = 6
+_MAX_ROWS = 5000
+_MAX_COLS = 200
+_MAX_CELL = 500
+
+
+def _relay_path():
+    import db
+    return os.path.join(db.DATA_DIR, RELAY_FILE)
+
+
+def _relay_status(update=None):
+    import db
+    try:
+        st = json.loads(db.get_setting("dca_relay_status", "{}") or "{}")
+    except ValueError:
+        st = {}
+    if update is not None:
+        st.update(update)
+        db.set_setting("dca_relay_status", json.dumps(st, ensure_ascii=False))
+    return st
+
+
+def push_rows(payload):
+    """POST /api/dca_rows from sanmini: {"sheet_id", "tab", "ok", "error",
+    "fetched_at", "rows": [[cell, ...], ...]} — every row of the tab from
+    row 1, so row indices match the export (header on HDR_ROW)."""
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    if not payload.get("ok", True):
+        _relay_status({"at": now, "ok": False,
+                       "error": str(payload.get("error") or "")[:300]})
+        return {"ok": True, "stored": False}, 200
+    import db
+    want = (db.get_setting("dca_sheet_id", SHEET_ID) or SHEET_ID).strip()
+    if str(payload.get("sheet_id") or "").strip() != want:
+        return {"error": f"sheet_id must be the dca_sheet_id setting ({want})"}, 400
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows or len(rows) > _MAX_ROWS:
+        return {"error": f"rows: list of 1..{_MAX_ROWS}"}, 400
+    clean = []
+    for r in rows:
+        if not isinstance(r, list):
+            return {"error": "every row must be a list"}, 400
+        clean.append(["" if v is None else str(v)[:_MAX_CELL] for v in r[:_MAX_COLS]])
+    data = {"sheet_id": want, "tab": str(payload.get("tab") or SHEET_TAB),
+            "fetched_at": str(payload.get("fetched_at") or now),
+            "received_at": now, "rows": clean}
+    path = _relay_path()
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+    _relay_status({"at": now, "ok": True, "error": "", "rows": len(clean),
+                   "last_ok": now})
+    return {"ok": True, "stored": True, "rows": len(clean)}, 200
+
+
+def _relay_max_age_h():
+    import db
+    try:
+        return float(db.get_setting("dca_relay_max_age_h", str(RELAY_MAX_AGE_H))
+                     or RELAY_MAX_AGE_H)
+    except ValueError:
+        return float(RELAY_MAX_AGE_H)
+
+
+def _pushed_rows(sheet_id):
+    """Rows sanmini pushed for this sheet if they are fresh, else None."""
+    try:
+        with open(_relay_path(), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if data.get("sheet_id") != sheet_id or data.get("tab", SHEET_TAB) != SHEET_TAB:
+        return None
+    try:
+        got = datetime.datetime.fromisoformat(data["received_at"])
+    except (KeyError, ValueError):
+        return None
+    age_h = (datetime.datetime.now(datetime.timezone.utc) - got).total_seconds() / 3600
+    if age_h > _relay_max_age_h():
+        print(f"[dca_report] sanmini rows are {age_h:.1f} h old — too old, "
+              f"trying the sheet link", flush=True)
+        return None
+    return data.get("rows") or None
+
+
+def _relay_note():
+    st = _relay_status()
+    if not st:
+        return "sanmini relay has never sent rows"
+    if st.get("ok") is False:
+        return f"sanmini relay error at {st.get('at')}: {st.get('error')}"
+    return f"sanmini relay last sent rows at {st.get('last_ok') or st.get('at')}"
+
+
 def fetch_rows(sheet_id=SHEET_ID, attempts=3):
-    """Download the workbook and return Content Status rows. Retries on
-    transient network/HTTP errors so a single Google blip doesn't skip a run.
-    Resolves column indices from the header so a Sheet column-insert doesn't
-    silently break the report."""
+    """Return Content Status rows: the rows sanmini pushed if fresh, else
+    download the workbook. Retries on transient network/HTTP errors so a
+    single Google blip doesn't skip a run. Resolves column indices from the
+    header so a Sheet column-insert doesn't silently break the report."""
     import time
+    pushed = _pushed_rows(sheet_id)
+    if pushed is not None:
+        if len(pushed) > HDR_ROW and sheet_id == SHEET_ID:
+            _resolve_cols(pushed[HDR_ROW])
+        return pushed[HDR_ROW + 1:]
     url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx"
     last = None
     for i in range(attempts):
@@ -239,7 +355,7 @@ def fetch_rows(sheet_id=SHEET_ID, attempts=3):
                   flush=True)
             if i < attempts - 1:
                 time.sleep(10 * (i + 1))
-    raise last
+    raise RuntimeError(f"{last} ({_relay_note()})") from last
 
 
 def fetch_pic_map(sheet_id=PIC_SHEET_ID):

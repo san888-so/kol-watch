@@ -472,7 +472,7 @@ def api_settings(payload):
               "watchlist_unbranded", "watchlist_promo_signals", "skip_channels",
               "brand_digest_max_age_days",
               "dca_report_enabled", "dca_report_time", "dca_sheet_id",
-              "dca_campaigns", "dca_links",
+              "dca_campaigns", "dca_links", "dca_relay_max_age_h",
               "ai_review_enabled", "ai_alerts_enabled",
               "ai_alert_max_age_days", "ai_review_policy",
               "extra_channels", "exclusive_override", "hr_users",
@@ -518,6 +518,7 @@ API_DOCS = {
         "/api/ai/pending?limit=5": "(agent) next posts for the AI to read",
     },
     "POST": {
+        "/api/dca_rows": "(sanmini) push the client sheet's Content Status rows for the daily report {sheet_id, tab, ok, error, fetched_at, rows:[[...]]}",
         "/api/relay_posts": "(sanmini) push posts of a login-only page {profile_url, ok, error, source, posts:[{post_id,url,posted_at,caption,hashtags}]}",
         "/api/settings": "change settings (watchlist, watchlist_unbranded, run_times, dca_campaigns, ...)",
         "/api/sync": "re-sync KOL list from the Google Sheet",
@@ -562,6 +563,7 @@ DASH_GET = {
     "/api/post_counts": lambda q: dash_api.post_counts(_q1(q, "year", "2026") or 2026),
     "/api/blocked": lambda q: dash_api.blocked(),
     "/api/relay_status": lambda q: relay.status(),
+    "/api/dca_relay_status": lambda q: __import__("dca_report")._relay_status(),
     "/api/tables": lambda q: dash_api.tables(),
     "/api/posts_q": lambda q: dash_api.posts_query(q),
     "/api/post": lambda q: dash_api.post_detail(int(_q1(q, "id", "0") or 0)),
@@ -856,6 +858,9 @@ class Handler(BaseHTTPRequestHandler):
                 r, c = api_stop()
             elif path == "/api/relay_posts":
                 r, c = relay.push(payload)
+            elif path == "/api/dca_rows":
+                import dca_report
+                r, c = dca_report.push_rows(payload)
             elif path == "/api/import_posts":
                 r, c = api_import_posts(payload)
             elif path == "/api/brand_backfill":

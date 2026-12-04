@@ -53,3 +53,41 @@ Files on sanmini: `~/so-fb-relay/fb_relay.py`, log `~/so-fb-relay/run.log`,
 config `~/.kolwatch/fb_relay.json` (API key), cookies
 `~/.kolwatch/fb_relay_cookies.json`, Chrome profile
 `~/.scrapekit/fb-relay-profile`. Needs `~/scrapekit` (already there).
+
+---
+
+# sheet_relay — the client's KOL sheet for the daily content-status report
+
+On 23 Nov 2026 the client closed "anyone with the link" on their sheet
+(`1O6ls0…`), so the report's logged-out download got 401. `sheet_relay.py`
+runs on **sanmini** with a **read-only Google Sheets token** from San's
+account, reads the `Content Status` tab every hour 08:40–16:40 and pushes the
+rows to KOL Watch (`POST /api/dca_rows`). The 10:00 and 16:00 report uses
+rows up to `dca_relay_max_age_h` (6 h) old. The sheet's sharing is never
+changed and nothing is made public. Status: `GET /api/dca_relay_status`.
+
+The token can only read Sheets (no Gmail, Drive, writing or admin). Revoke
+at myaccount.google.com/permissions.
+
+## Get the token (once, and again if it is revoked)
+
+1. Google Cloud console → a project → **APIs & Services**: enable the
+   **Google Sheets API**; OAuth consent screen = **Internal** (sociology.asia,
+   so the token does not expire after 7 days); **Credentials → Create
+   credentials → OAuth client ID → Desktop app** → download the JSON.
+2. On a Mac with a browser:
+
+```bash
+cd ~/Desktop/Claude\ Code/kol_watch/sanmini_relay
+python3 sheet_relay.py auth --client ~/Downloads/client_secret_XXXX.json --copy-to sanmini
+```
+
+3. Check from sanmini:
+
+```bash
+ssh sanmini 'cd ~/so-fb-relay && /usr/bin/python3 sheet_relay.py check'
+```
+
+Files on sanmini: `~/so-fb-relay/sheet_relay.py`, log
+`~/so-fb-relay/sheet.log`, config `~/.kolwatch/sheet_relay.json`, token
+`~/.kolwatch/sheet_relay_token.json`. Cron `40 8-16 * * *`.
