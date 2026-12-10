@@ -89,9 +89,12 @@ def domain_map(watchlist):
                 for b, ds in custom.items() if isinstance(ds, list)}
     out = {}
     for brand in (watchlist or {}):
-        ds = DEFAULT_DOMAINS.get(brand.strip().lower())
-        if ds:
-            out[brand] = list(ds)
+        b = brand.strip().lower()
+        for key, ds in DEFAULT_DOMAINS.items():
+            # "finansia" also covers the watchlist name "Finansia HERO"
+            if b == key or b.startswith(key + " "):
+                out[brand] = list(ds)
+                break
     return out
 
 
