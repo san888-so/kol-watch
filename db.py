@@ -510,6 +510,10 @@ def add_hit(channel_id, kol_name, platform, post_url, post_id,
             posted_at, matched_keyword, snippet, kind="competitor"):
     if kind == "competitor" and before_watch(posted_at):
         return None   # before the watch start: not a breach
+    if kind in ("competitor", "comment", "group"):
+        import kolrules   # lazy: kolrules imports db
+        if kolrules.blocks(kol_name, matched_keyword, posted_at):
+            return None   # an exception agreed with this KOL (kol_rules)
     now = datetime.now(timezone.utc).isoformat()
     with _lock, _conn() as c:
         try:
