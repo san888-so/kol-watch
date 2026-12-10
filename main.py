@@ -450,19 +450,14 @@ def _line_postback(ev):
             f"{_VERDICT_TH[verdict]} · โดย {by} {_th_time(p.get('at'))}"))
         return
 
-    lines = [f"{'🔁 เปลี่ยนคำตัดสิน' if p else '📣 ตัดสินแล้ว'} · ไม่ต้องกดซ้ำ",
-             f"{post} = {_VERDICT_TH[verdict]}",
-             f"โดย {who} {_th_time(scheduler.datetime.now(scheduler.TH_TZ).isoformat())} น."]
-    if p:
-        lines.append(f"(เดิม {p.get('by') or '-'} กด "
-                     f"{_VERDICT_TH.get(p.get('verdict'), p.get('verdict'))} "
-                     f"{_th_time(p.get('at'))})")
+    when = _th_time(scheduler.datetime.now(scheduler.TH_TZ).isoformat())
+    lines = [post]
     if res.get("keyword"):
         lines.append(f"คำที่เจอ: {res['keyword']}")
-    if verdict == "competitor":
-        lines.append("รายการอยู่ในหน้าเว็บ แท็บเจอคำคู่แข่ง")
-    if res.get("post_url"):
-        lines.append(res["post_url"])
+    lines.append(f"โดย {who} {when} น. = {_VERDICT_TH[verdict]}")
+    if p:   # changed someone else's verdict
+        lines.append(f"(เดิม {p.get('by') or '-'} = "
+                     f"{_VERDICT_TH.get(p.get('verdict'), p.get('verdict'))})")
     text = "\n".join(lines)
     ok, _ = notify_line.send_texts([text])   # broadcast: whole team sees it
     if not ok:                               # at least tell the presser
