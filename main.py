@@ -410,8 +410,21 @@ def api_brand_backfill():
 _VERDICT_TH = {"competitor": "🚨 คู่แข่ง", "pass": "✓ ผ่าน"}
 
 
+def _th_time(iso):
+    try:
+        return scheduler.datetime.fromisoformat(iso).astimezone(
+            scheduler.TH_TZ).strftime("%d/%m %H:%M")
+    except Exception:
+        return ""
+
+
 def _line_postback(ev):
-    """คู่แข่ง / ผ่าน button on an alert card (alert_card.py)."""
+    """คู่แข่ง / ผ่าน button on an alert card (alert_card.py).
+
+    The first press (or a change of verdict) is broadcast to everyone who
+    gets the cards, so the team sees it's been handled and nobody presses
+    again. A repeat press of the same verdict only gets a free reply naming
+    who already pressed it."""
     q = parse_qs((ev.get("postback") or {}).get("data") or "")
     if (q.get("kw") or [""])[0] != "v":
         return
@@ -422,25 +435,38 @@ def _line_postback(ev):
     uid = (ev.get("source") or {}).get("userId") or ""
     who = notify_line.display_name(uid)
     res = db.set_verdict(ids, verdict, who)
+    rt = ev.get("replyToken")
     if not res:
-        notify_line.reply_text(ev.get("replyToken"),
-                               "ไม่เจอรายการนี้ในระบบแล้ว")
+        notify_line.reply_text(rt, "ไม่เจอรายการนี้ในระบบแล้ว")
         return
-    msg = (f"บันทึกแล้ว: {res['kol']} ({res['platform']}) = "
-           f"{_VERDICT_TH[verdict]} · โดย {who}")
+    post = f"{res['kol']} ({res['platform']})"
     p = res.get("prev")
-    if p and (p.get("verdict") != verdict or p.get("by") != who):
-        when = ""
-        try:
-            when = scheduler.datetime.fromisoformat(p["at"]).astimezone(
-                scheduler.TH_TZ).strftime("%d/%m %H:%M")
-        except Exception:
-            pass
-        msg += (f"\n(ก่อนหน้านี้ {p.get('by') or '-'} กด "
-                f"{_VERDICT_TH.get(p.get('verdict'), p.get('verdict'))} {when})")
+
+    if res.get("dup"):
+        by = p.get("by") or "-"
+        mine = by == who
+        notify_line.reply_text(rt, (
+            f"{'คุณกดไปแล้ว' if mine else 'มีคนกดแล้ว ไม่ต้องกดซ้ำ'}: {post} = "
+            f"{_VERDICT_TH[verdict]} · โดย {by} {_th_time(p.get('at'))}"))
+        return
+
+    lines = [f"{'🔁 เปลี่ยนคำตัดสิน' if p else '📣 ตัดสินแล้ว'} · ไม่ต้องกดซ้ำ",
+             f"{post} = {_VERDICT_TH[verdict]}",
+             f"โดย {who} {_th_time(scheduler.datetime.now(scheduler.TH_TZ).isoformat())} น."]
+    if p:
+        lines.append(f"(เดิม {p.get('by') or '-'} กด "
+                     f"{_VERDICT_TH.get(p.get('verdict'), p.get('verdict'))} "
+                     f"{_th_time(p.get('at'))})")
+    if res.get("keyword"):
+        lines.append(f"คำที่เจอ: {res['keyword']}")
     if verdict == "competitor":
-        msg += "\nรายการอยู่ในหน้าเว็บ แท็บเจอคำคู่แข่ง"
-    notify_line.reply_text(ev.get("replyToken"), msg)
+        lines.append("รายการอยู่ในหน้าเว็บ แท็บเจอคำคู่แข่ง")
+    if res.get("post_url"):
+        lines.append(res["post_url"])
+    text = "\n".join(lines)
+    ok, _ = notify_line.send_texts([text])   # broadcast: whole team sees it
+    if not ok:                               # at least tell the presser
+        notify_line.reply_text(rt, "บันทึกแล้ว (แจ้งทุกคนไม่สำเร็จ)\n" + text)
 
 
 def api_hit_status(payload):

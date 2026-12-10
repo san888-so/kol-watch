@@ -610,8 +610,9 @@ def mark_notified(hit_id):
 
 def set_verdict(hit_ids, verdict, by):
     """Team verdict from a LINE card button. verdict: 'competitor' | 'pass'.
-    Returns {kol, platform, prev: {verdict, by, at} | None} or None if the
-    hits don't exist. 'pass' also files the hit as ignored; the AI review of
+    Returns {kol, platform, keyword, post_url, prev: {verdict, by, at} | None,
+    dup} or None if the hits don't exist. dup=True means the same verdict was
+    already saved (nothing is changed). 'pass' also files the hit as ignored; the AI review of
     the same post gets the human verdict too (training signal for later)."""
     ids = [int(x) for x in hit_ids if str(x).isdigit()]
     if not ids:
@@ -628,6 +629,15 @@ def set_verdict(hit_ids, verdict, by):
         if first.get("verdict"):
             prev = {"verdict": first["verdict"], "by": first.get("verdict_by"),
                     "at": first.get("verdict_at")}
+        out = {"kol": first["kol_name"], "platform": first["platform"],
+               "keyword": first["matched_keyword"],
+               "post_url": first.get("post_url") or "", "prev": prev,
+               "dup": False}
+        if prev and prev["verdict"] == verdict:
+            # Someone already pressed the same button: keep the first
+            # person's name/time, don't touch anything.
+            out["dup"] = True
+            return out
         status_sql = ("handle_status='ignored'" if verdict == "pass" else
                       "handle_status=CASE WHEN handle_status='ignored' "
                       "THEN 'new' ELSE handle_status END")
@@ -638,8 +648,7 @@ def set_verdict(hit_ids, verdict, by):
                      WHERE seen_post_id IN (SELECT id FROM seen_post
                        WHERE channel_id=? AND post_id=?)""",
                   (verdict, by, now, first["channel_id"], first["post_id"]))
-        return {"kol": first["kol_name"], "platform": first["platform"],
-                "keyword": first["matched_keyword"], "prev": prev}
+        return out
 
 
 def set_hit_status(hit_id, status):
