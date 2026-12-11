@@ -525,9 +525,12 @@ def api_settings(payload):
               "ai_alert_max_age_days", "ai_review_policy",
               "extra_channels", "exclusive_override", "hr_users",
               "relay_channels", "relay_max_age_h",
-              "kol_rules", "watchlist_domains", "link_check_enabled"):
+              "kol_rules", "watchlist_domains", "link_check_enabled",
+              "competitor_watch_from"):
         if k in payload:
             db.set_setting(k, payload[k])
+    if "competitor_watch_from" in payload:
+        db.retire_old_competitor_hits()     # hide / bring back hits at once
     if payload.get("line_token"):
         db.set_setting("line_token", payload["line_token"])
     return {"ok": True}, 200
@@ -570,7 +573,7 @@ API_DOCS = {
     "POST": {
         "/api/dca_rows": "(sanmini) push the client sheet's Content Status rows for the daily report {sheet_id, tab, ok, error, fetched_at, rows:[[...]]}",
         "/api/relay_posts": "(sanmini) push posts of a login-only page {profile_url, ok, error, source, posts:[{post_id,url,posted_at,caption,hashtags}]}",
-        "/api/settings": "change settings (watchlist, watchlist_unbranded, run_times, dca_campaigns, ...)",
+        "/api/settings": "change settings (watchlist, watchlist_unbranded, run_times, dca_campaigns, competitor_watch_from YYYY-MM-DD, ...)",
         "/api/sync": "re-sync KOL list from the Google Sheet",
         "/api/run": "run a full scan now (costs Apify credit)",
         "/api/stop": "stop a running scan",

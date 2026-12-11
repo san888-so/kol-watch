@@ -477,7 +477,10 @@ def list_all_posts():
 # Competitor watch starts on this date (San, 22 Nov 2026: "ปี 68 ไม่ผิด
 # ไม่ต้องโชว์"). Posts dated before it are not a breach, so no competitor
 # hit is recorded for them. Override with setting `competitor_watch_from`.
-WATCH_FROM_DEFAULT = "2026-01-01"
+# San, 11 Dec 2026: count from 1 Mar 2026 = start of the Webull MSA term
+# (signed 16 Mar, effective 1 Mar). Older hits are kept as competitor_old,
+# so moving the date back brings them back.
+WATCH_FROM_DEFAULT = "2026-03-01"
 
 
 def watch_from():
