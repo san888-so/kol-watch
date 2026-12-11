@@ -10,8 +10,9 @@ and `takedown` (team sheet status + the real check). One job ("case") groups
   - every keyword found in the same post, and
   - the same content posted by the same KOL on several platforms,
 so the team decides once. Buttons act on all links of the case that are at
-that step. A verdict pressed here is saved like one pressed on a LINE card,
-but is not broadcast to LINE.
+that step. A verdict pressed here is saved like one pressed on a LINE card.
+Every press is broadcast to LINE by main.py (stepnotify), after a short
+hold so an undo sends nothing.
 """
 import re
 import secrets
@@ -39,6 +40,7 @@ _TD_COLS = ("state", "brand_still", "note", "checked_at", "gone_at")
 _AI_COLS = ("human_verdict", "human_by", "human_at")
 _act_lock = threading.Lock()
 _UNDO = {}           # token -> [(table, id column, id, before, after)]
+_INFO = {}           # token -> (action, posts) for the LINE message
 _UNDO_MAX = 200
 
 
@@ -341,10 +343,15 @@ def act(action, ids, who):
         token = secrets.token_urlsafe(9)
         _UNDO[token] = [(k, before[k], after[k]) for k in before
                         if before[k] != after[k]]
+        posts = [{"kol": x["kol"], "platform": x["platform"], "brands": x["brands"]}
+                 for x in links]
+        _INFO[token] = (action, posts)
         while len(_UNDO) > _UNDO_MAX:
-            _UNDO.pop(next(iter(_UNDO)))
+            old = next(iter(_UNDO))
+            _UNDO.pop(old)
+            _INFO.pop(old, None)
     return {"ok": True, "links": len(links), "skipped": len(ids) - len(links),
-            "undo": token}, 200
+            "undo": token, "posts": posts}, 200
 
 
 def undo(token):
@@ -352,6 +359,7 @@ def undo(token):
     again after that press keep the newer value."""
     with _act_lock:
         changes = _UNDO.pop(token or "", None)
+        info = _INFO.pop(token or "", None)
         if changes is None:
             return {"error": "expired"}, 409
         kept = 0
@@ -363,4 +371,5 @@ def undo(token):
                     f"WHERE {col}=? AND {' AND '.join(k + ' IS ?' for k in cols)}",
                     [old[k] for k in cols] + [rid] + [new[k] for k in cols])
                 kept += cur.rowcount == 0
-    return {"ok": True, "kept": kept}, 200
+    action, posts = info or (None, [])
+    return {"ok": True, "kept": kept, "action": action, "posts": posts}, 200

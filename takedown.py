@@ -282,7 +282,7 @@ def recheck(only_notified=True, ids=None):
         STATE.update(running=True, done=0)
     try:
         with db._conn() as c:
-            q = "SELECT id, url, platform, brand, state, brand_still FROM takedown"
+            q = "SELECT id, url, kol, platform, brand, state, brand_still FROM takedown"
             args = []
             if ids:
                 q += f" WHERE id IN ({','.join('?' * len(ids))})"
@@ -307,6 +307,7 @@ def recheck(only_notified=True, ids=None):
         with ThreadPoolExecutor(6) as ex:
             out = list(ex.map(work, rows))
         counts = {"gone": 0, "live": 0, "unknown": 0}
+        found = []      # changes worth telling the team (LINE)
         with db._lock, db._conn() as c:
             for r, (state, text, note) in out:
                 counts[state] += 1
@@ -324,12 +325,25 @@ def recheck(only_notified=True, ids=None):
                     # link-preview text is cut short and hides shared posts:
                     # not seeing the name there doesn't prove it was edited
                     bs = r["brand_still"] if r["state"] == "live" else None
+                kind = ("gone" if state == "gone" and r["state"] != "gone" else
+                        "back" if state == "live" and r["state"] == "gone" else
+                        "edited" if state == "live" and bs == 0 and r["brand_still"] == 1
+                        else None)
+                if kind:
+                    found.append({"kind": kind, "kol": r["kol"],
+                                  "platform": r["platform"], "brand": r["brand"]})
                 c.execute("UPDATE takedown SET state=?, brand_still=?, note=?, live_text=?, "
                           "checked_at=?, gone_at=CASE WHEN ?='gone' THEN coalesce(gone_at, ?) "
                           "ELSE NULL END WHERE id=?",
                           (state, bs, note, (text or "")[:1500], now, state, now, r["id"]))
         linked = sync_hits()
-        STATE["last"] = {"at": now, **counts, "checked": len(rows), "hits_linked": linked}
+        try:
+            import stepnotify
+            stepnotify.recheck_found(found)
+        except Exception as e:
+            print("[takedown] LINE message failed:", e, flush=True)
+        STATE["last"] = {"at": now, **counts, "checked": len(rows), "hits_linked": linked,
+                         "told_team": len(found)}
         return {"ok": True, **STATE["last"]}
     finally:
         STATE["running"] = False

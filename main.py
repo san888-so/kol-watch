@@ -18,6 +18,7 @@ import scheduler
 import ai_review
 import takedown
 import workqueue
+import stepnotify
 import comments
 import groups
 import notify_line
@@ -472,9 +473,18 @@ def _line_postback(ev):
 
 
 def api_queue_act(payload, who):
+    """Queue button / undo. Every press goes to LINE so the team sees it;
+    the message waits a few seconds so a quick undo sends nothing."""
     if payload.get("undo"):
-        return workqueue.undo(str(payload["undo"]))
-    return workqueue.act(payload.get("action"), payload.get("links"), who)
+        tok = str(payload["undo"])
+        r, code = workqueue.undo(tok)
+        if r.get("ok") and r.get("action"):
+            stepnotify.queue_undo(tok, r["action"], r["posts"], who)
+        return r, code
+    r, code = workqueue.act(payload.get("action"), payload.get("links"), who)
+    if r.get("ok"):
+        stepnotify.queue_press(r["undo"], payload.get("action"), r["posts"], who)
+    return r, code
 
 
 def api_hit_status(payload, who=None):
@@ -482,7 +492,11 @@ def api_hit_status(payload, who=None):
     status = payload.get("status")
     if not hid or status not in ("new", "contacted", "removed", "ignored"):
         return {"error": "id + valid status required"}, 400
+    with db._conn() as c:
+        before = c.execute("SELECT * FROM hit WHERE id=?", (int(hid),)).fetchone()
     db.set_hit_status(int(hid), status, who)
+    if before and before["handle_status"] != status and before["kind"] == "competitor":
+        stepnotify.hit_status(dict(before), status, who)
     return {"ok": True}, 200
 
 
@@ -561,7 +575,7 @@ API_DOCS = {
         "/api/run": "run a full scan now (costs Apify credit)",
         "/api/stop": "stop a running scan",
         "/api/hit_status": "mark a hit handled {id, status}",
-        "/api/queue/act": "press a button on queue links {action: competitor|pass|told|removed, links:[id]} or {undo: token} (no LINE message)",
+        "/api/queue/act": "press a button on queue links {action: competitor|pass|told|removed, links:[id]} or {undo: token} (sent to LINE after a short hold; an undo in time sends nothing)",
         "/api/takedowns": "upsert takedown links {items:[{url, kol, platform, brand, action, sheet_status, ...}]}",
         "/api/takedowns/recheck": "re-check notified takedown links now (free, no Apify) {ids?}",
         "/api/groups/config": "FB groups {groups_enabled, groups_interval_min, groups_daily_usd, groups_extra_regex, add_groups:[{url,name,kind,owner_kol}], enable:{key:bool}, fb_authors:{fb_id:kol}}",
