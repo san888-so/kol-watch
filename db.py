@@ -219,6 +219,11 @@ def init():
         for col in ("verdict", "verdict_by", "verdict_at"):
             if col not in hit_cols:
                 c.execute(f"ALTER TABLE hit ADD COLUMN {col} TEXT")
+        # When the KOL was told / the post went away (home work queue).
+        # Empty on rows handled before these columns existed.
+        for col in ("contacted_at", "contacted_by", "removed_at"):
+            if col not in hit_cols:
+                c.execute(f"ALTER TABLE hit ADD COLUMN {col} TEXT")
         for col in ("human_verdict", "human_by", "human_at"):
             if col not in ai_cols:
                 c.execute(f"ALTER TABLE ai_review ADD COLUMN {col} TEXT")
@@ -651,9 +656,24 @@ def set_verdict(hit_ids, verdict, by):
         return out
 
 
-def set_hit_status(hit_id, status):
+def set_hit_status(hit_id, status, by=None):
+    """Also keeps the date the KOL was told / the post was marked removed.
+    Moving a hit back to an earlier status clears the later dates."""
+    now = datetime.now(timezone.utc).isoformat()
     with _lock, _conn() as c:
-        c.execute("UPDATE hit SET handle_status=? WHERE id=?", (status, hit_id))
+        if status == "contacted":
+            c.execute("""UPDATE hit SET handle_status=?, removed_at=NULL,
+                contacted_at=CASE WHEN handle_status='contacted'
+                    THEN contacted_at ELSE coalesce(contacted_at, ?) END,
+                contacted_by=coalesce(contacted_by, ?) WHERE id=?""",
+                      (status, now, by, hit_id))
+        elif status == "removed":
+            c.execute("""UPDATE hit SET handle_status=?, removed_at=CASE
+                WHEN handle_status='removed' THEN removed_at ELSE ? END
+                WHERE id=?""", (status, now, hit_id))
+        else:
+            c.execute("""UPDATE hit SET handle_status=?, contacted_at=NULL,
+                contacted_by=NULL, removed_at=NULL WHERE id=?""", (status, hit_id))
 
 
 # --- unresolved sheet entries ---

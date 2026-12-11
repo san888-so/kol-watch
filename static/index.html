@@ -91,6 +91,7 @@ svg{display:block}
 .content{padding:var(--pad) 30px 48px;width:min(100%,1500px);margin:0 auto}
 @keyframes surface-enter{0%{opacity:0;transform:translateY(8px) scale(.995)}to{opacity:1;transform:none}}
 .view > *{animation:surface-enter var(--motion-enter) var(--ease-out-quint) both}
+.view.still > *{animation:none}   /* redraw of the page already open */
 .view > *:nth-child(2){animation-delay:.03s}.view > *:nth-child(3){animation-delay:.06s}.view > *:nth-child(4){animation-delay:.09s}
 h2.page{font-size:32px;font-weight:700;letter-spacing:-.5px;line-height:1.15}
 .page-sub{color:var(--muted);font-size:13.5px;font-weight:600;margin-top:5px;margin-bottom:18px;max-width:900px}
@@ -152,35 +153,10 @@ tr:last-child td{border-bottom:0}
 .inp:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;font-size:12.5px;color:var(--muted)}
 
-/* banner / status */
-.banner{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);
-  padding:16px 18px;margin-bottom:14px}
-.banner .big{display:flex;gap:12px;align-items:center;flex:1 1 300px}
-.banner .ring{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#e9f9f0;flex:0 0 auto}
-.banner .ring.run{background:var(--soft)}.banner .ring.bad{background:#fee4e2}
-.banner h4{font-size:17px;font-weight:700}
-.banner .facts{display:flex;gap:22px;flex-wrap:wrap}
-.banner .facts div small{display:block;font-size:11px;font-weight:700;color:var(--faint)}
-.banner .facts div b{font-size:14px}
+/* status notes */
 .note{border-radius:var(--r);padding:10px 14px;font-size:13px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start}
 .note.bad{background:#fef3f2;border:1px solid #fecdca;color:#912018}
 .note.info{background:var(--soft);border:1px solid #d3e0ff;color:#1d3a8a}
-
-/* to-do list */
-.todo{display:flex;flex-direction:column;gap:8px}
-.todo a{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);transition:border-color var(--t),background var(--t)}
-.todo a:hover{border-color:var(--line-hover);background:var(--panel)}
-.todo .n{font-size:18px;font-weight:700;min-width:44px;text-align:center}
-.todo .t b{display:block;font-size:13px}.todo .t small{color:var(--muted);font-size:12px}
-.todo .arr{margin-left:auto;color:var(--faint)}
-.feed{display:flex;flex-direction:column}
-.feed .it{display:flex;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
-.feed .it:last-child{border-bottom:0}
-.feed .it:hover{background:var(--panel)}
-.feed .ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:0 0 auto;font-size:13px;font-weight:700}
-.feed .ico.hit{background:#fff4e8;color:#a5590a}.feed .ico.ai{background:#fee4e2;color:#b42318}
-.feed .bd{min-width:0;flex:1}
-.feed .bd b{font-size:13px}.feed .bd p{font-size:12.5px;color:#475467;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* charts */
 .chart{width:100%;height:auto}
@@ -240,6 +216,37 @@ body[data-drawer="open"] .scrim{z-index:29}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;
   font-size:13px;font-weight:600;opacity:0;transition:all var(--motion-ui);z-index:50;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
+.toast.undo{display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 28px)}.toast.undo.on{pointer-events:auto}
+.toast button{color:#9dbdff;font-weight:700;white-space:nowrap}
+
+/* home: work queue */
+.sys{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted);font-weight:600;margin:-6px 0 16px}
+.sys>*{display:inline-flex;align-items:center}.sys b{color:var(--ink);margin-left:5px}.sys a:hover b{color:var(--accent)}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:16px}
+.flow .tile{display:flex;flex-direction:column}
+.flow .tile .lab{color:var(--ink);font-size:13px}
+.flow .tile[aria-selected=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.flow .tile.todo-now .num{color:#d92d20}.flow .tile.done .num{color:#067647}
+.flow .step{width:20px;height:20px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-size:11px;color:var(--muted)}
+.flow .tile[aria-selected=true] .step{background:var(--accent);border-color:var(--accent);color:#fff}
+.q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;align-items:center;padding:14px 2px;border-top:1px solid var(--line)}
+.q:first-child{border-top:0}
+.q .top,.q .why{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted)}
+.q .top .chip{margin:0}
+.q .top button.nm{font-size:14.5px;font-weight:700;color:var(--ink);padding:2px 0;text-align:left}.q .top button.nm:hover{color:var(--accent);text-decoration:underline}
+.q p{font-size:13.5px;line-height:1.5;color:#334155;margin:4px 0;max-width:68ch;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.q mark,.fulltext mark{background:#fff0d9;color:#93460a;font-weight:700;border-radius:4px;padding:0 3px}
+.q .act{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.q.out{opacity:.35;pointer-events:none;transition:opacity var(--motion-ui)}
+.btn.pass{background:#fff;color:#0a7a45;border:1px solid #c6efd9}.btn.pass:hover{background:#e9f9f0}.btn.danger:hover{background:#fef3f2}
+.ch{display:block;width:100%;text-align:left;padding:10px 2px;border-top:1px solid var(--line)}.hd + .ch{border-top:0}
+.ch:hover b{color:var(--accent)}
+.ch .l{display:flex;justify-content:space-between;gap:10px;font-size:13px}.ch .l span{color:var(--muted);font-size:12px;white-space:nowrap}
+.ch .m{display:flex;height:7px;border-radius:4px;overflow:hidden;background:var(--panel);margin-top:6px;gap:2px}
+.ch .m i{display:block;height:100%}.ch .m .x{background:#f97066}.ch .m .y{background:#32b27b}
+.fl{display:flex;align-items:center;gap:8px;background:var(--soft);color:var(--accent-2);border-radius:var(--r);padding:7px 12px;font-size:12.5px;font-weight:600;margin-bottom:6px}
+.fl button{margin-left:auto;text-decoration:underline}
+.lk{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line);font-size:13px}.lk a{margin-left:auto}
 
 /* mobile */
 .burger{display:none;width:38px;height:38px;border:1px solid var(--line);border-radius:var(--r-sm);flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:0 0 auto}
@@ -253,8 +260,9 @@ body[data-drawer="open"] .scrim{z-index:29}
   .burger{display:flex}.topbar{padding:10px 14px;min-height:56px}.content{padding:16px 14px 40px}
   h2.page{font-size:24px}.pill{display:none}.btn .lbl{display:none}
   .form{grid-template-columns:1fr}.kv{grid-template-columns:1fr}
-  .tiles{grid-template-columns:1fr 1fr}.tile .num{font-size:22px}.banner .facts{gap:14px}.mini{grid-template-columns:1fr 1fr}
+  .tiles{grid-template-columns:1fr 1fr}.tile .num{font-size:22px}.mini{grid-template-columns:1fr 1fr}
   .search{flex:1 1 60px}
+  .flow{grid-template-columns:1fr 1fr}.q{grid-template-columns:minmax(0,1fr)}.q .act{justify-content:flex-start}.q .act .btn{min-height:40px}#qfind{width:100%}
 }
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 </style>
@@ -292,7 +300,7 @@ body[data-drawer="open"] .scrim{z-index:29}
     <button class="x" id="dClose" aria-label="ปิด"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="db" id="dBody"></div>
 </aside>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 /* ═══════════════════════════ helpers ═══════════════════════════ */
@@ -331,7 +339,11 @@ const pf = p => `<span class="pf"><i style="background:${(PF[p]||[,'#999'])[1]}"
 const xb = excl => excl ? '<span class="xb">EXCL</span>' : '<span class="xb non">NON</span>';
 const chips = (s, cls = 'k') => (s || '').split(',').filter(Boolean).map(k => `<span class="chip ${cls}">${esc(k)}</span>`).join('');
 const aiTag = l => l === 'urgent' ? '<span class="st hot">AI ด่วน</span>' : l === 'watch' ? '<span class="st wait">AI เฝ้าระวัง</span>' : '';
-function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 2600); }
+function toast(t, undo){
+  const e = $('#toast'); e.textContent = t; e.classList.toggle('undo', !!undo);
+  if(undo){ const b = document.createElement('button'); b.textContent = 'เลิกทำ'; b.onclick = () => { e.classList.remove('on'); undo(); }; e.append(b); }
+  e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), undo ? 8000 : 2600);
+}
 const ICON = {
   grp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M14 14.5c.9-.3 1.9-.5 3-.5 2.6 0 4 1.6 4 4"/>',
   cmt:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
@@ -350,8 +362,8 @@ const ICON = {
 };
 const NAV = [
   {g:'ภาพรวม', items:[
-    {id:'home', th:'หน้าแรก', en:'Overview', ic:'home'},
-    {id:'hits', th:'เจอคำคู่แข่ง', en:'Competitor Hits', ic:'alert', badge:'open_hits'},
+    {id:'home', th:'คิวงาน', en:'Work Queue', ic:'home', badge:'q_new'},
+    {id:'hits', th:'เจอคำคู่แข่ง', en:'Competitor Hits', ic:'alert'},
     {id:'ai', th:'AI ตรวจโพสต์', en:'AI Review', ic:'ai'},
     {id:'comments', th:'คอมเมนต์ใต้โพสต์', en:'Comments', ic:'cmt', badge:'cmt_hits'},
     {id:'groups', th:'กลุ่ม Facebook', en:'FB Groups', ic:'grp', badge:'grp_hits'},
@@ -440,59 +452,140 @@ const hbars = (obj, total) => {
   return ent.map(([k, v]) => `<div class="hbar"><span>${pf(k)}</span><span class="tr"><i style="width:${v/m*100}%;background:${(PF[k]||[,'#1e5eff'])[1]}"></i></span><span class="v">${num(v)}</span></div>`).join('');
 };
 
-/* ═══════════════════════════ HOME ═══════════════════════════ */
+/* ═══════════════════════════ HOME — work queue ═══════════════════════════ */
+const QS = {
+  new:  ['รอตัดสิน', 'ระบบเจอใหม่ ยังไม่มีใครดู', 'เทียบกับสินค้าที่ Webull มี ถ้าไม่ได้แข่งกันให้กดผ่าน'],
+  tell: ['ต้องแจ้ง KOL', 'ตัดสินแล้วว่าเป็นคู่แข่ง', 'คัดลอกข้อความพร้อมลิงก์ไปส่ง KOL แล้วกดแจ้งแล้ว'],
+  wait: ['รอลบ', 'แจ้งแล้ว แต่โพสต์ยังอยู่', 'เรียงจากรอนานสุด ระบบเช็กลิงก์ให้ทุก 12 ชม. อันที่เช็กเองไม่ได้ให้เปิดดูแล้วกดลบแล้ว'],
+  gone: ['ลบแล้ว', 'โพสต์ไม่อยู่แล้ว', 'เฉพาะที่รู้วันที่ลบ ใน 30 วันล่าสุด'],
+};
+const QWHY = {word:'เจอคำที่เฝ้าระวัง', ai:'AI อ่านแล้วว่าโปรโมตคู่แข่ง', link:'ลิงก์ในโพสต์พาไปหน้าของคู่แข่ง', sheet:'มาจากชีตของทีม'};
+const QDO = {competitor:'ย้ายไปต้องแจ้ง KOL', pass:'ผ่าน ไม่ต้องทำอะไรต่อ', told:'เริ่มนับเวลารอลบแล้ว', removed:'ย้ายไปลบแล้ว'};
+const Q = {step:'new', kol:'', find:'', show:30, busy:false, d:null};
+
 async function vHome(){
-  const d = await J('/api/overview');
-  BADGE.open_hits = d.open_hits; BADGE.blocked = d.blocked; renderNav();
-  const pr = d.progress, last = d.recent_runs[0];
-  const agentBad = d.ai && (d.ai.agent_quiet_min == null || d.ai.agent_quiet_min > 20);
-  const hourly = d.next.hourly_until;
-  const todo = [];
-  if(d.open_hits) todo.push(['#hits', d.open_hits, 'โพสต์เจอคำคู่แข่งที่ยังไม่ได้กดสถานะ', 'เปิดดูแล้วกดว่าติดต่อ KOL แล้ว / ลบแล้ว / ไม่ใช่']);
-  if(d.ai7.urgent) todo.push(['#ai', d.ai7.urgent, 'โพสต์ที่ AI ว่าด่วนใน 7 วัน', 'AI อ่านแล้วเห็นว่าโปรโมตคู่แข่งหรือสอนเทรดหุ้นนอกผ่านเจ้าอื่น']);
-  if(d.blocked) todo.push(['#blocked', d.blocked, 'ช่องที่ระบบเช็กไม่ได้', 'ดูสาเหตุ + วิธีแก้ของแต่ละช่อง']);
-  if(agentBad) todo.push(['#ai', '!', 'AI agent บน sanmini ไม่ตอบ', d.ai.agent_quiet_min == null ? 'ยังไม่เคยต่อ' : `เงียบมา ${d.ai.agent_quiet_min} นาที — โพสต์ใหม่จะยังไม่ถูก AI อ่าน`]);
-  if(d.line_error) todo.push(['#settings', '!', 'ส่ง LINE ไม่สำเร็จล่าสุด', d.line_error]);
-  const series = d.series.map(s => ({label: s.day, short: s.day.slice(8), v: s.posts, v2: s.hits}));
-  V().innerHTML = head('ภาพรวมวันนี้',
-    `ระบบเฝ้าโพสต์ของ KOL ${num(d.kols)} คน (Exclusive ${d.kols_excl} · Non-Exclusive ${d.kols_non}) รวม ${num(d.channels)} ช่อง ตรวจคำคู่แข่ง ${d.keywords} แบรนด์ อ่านด้วย AI เฉพาะ Exclusive`) + `
-  ${d.line_error ? `<div class="note bad">⚠️ LINE ส่งไม่สำเร็จล่าสุด: ${esc(d.line_error)}</div>` : ''}
-  <div class="banner">
-    <div class="big"><div class="ring ${pr.running ? 'run' : agentBad ? 'bad' : ''}"><span class="dot ${pr.running ? 'run' : agentBad ? 'bad' : ''}" style="margin:0;width:12px;height:12px"></span></div>
-      <div><h4>${pr.running ? `กำลังตรวจ ${pr.done}/${pr.total} ช่อง` : 'ระบบทำงานปกติ'}</h4>
-      <div class="muted small">${pr.running ? esc(pr.current) : `ตรวจล่าสุด ${(() => { const t = (last && (last.finished_at || last.started_at)) || pr.last_run || d.last_check; return t ? fmtTH(t) + ' · ' + ago(t) : '—'; })()}`}</div></div></div>
-    <div class="facts">
-      <div><small>รอบถัดไป</small><b>${d.next.at ? fmtTH(d.next.at) : '—'}</b><div class="faint small">${esc(d.next.kind || d.next.label || '')}</div></div>
-      <div><small>ความถี่</small><b>${!d.next.times ? esc(d.next.label || '—') : d.next.times.length >= 12 ? 'ทุก 2 ชม.' : d.next.times.join(', ')}</b><div class="faint small">${hourly ? 'Exclusive ทุกชั่วโมงถึง ' + fmtTH(hourly, false) : (d.next.times ? 'ทุกช่อง' : '')}</div></div>
-      <div><small>AI agent</small><b>${d.ai ? (agentBad ? '<span style="color:#d92d20">ไม่ตอบ</span>' : '<span style="color:#067647">ออนไลน์</span>') : '—'}</b><div class="faint small">${d.ai ? 'รออ่าน ' + num(d.ai.pending) + ' โพสต์' : ''}</div></div>
-    </div>
-  </div>
-  <div class="tiles">
-    <a class="tile ${d.open_hits ? 'alert' : 'ok'}" href="#hits"><div class="lab">ต้องจัดการ</div><div class="num">${num(d.open_hits)}</div><div class="sub">โพสต์เจอคำคู่แข่ง ยังไม่กดสถานะ</div><div class="go">ไปจัดการ →</div></a>
-    <a class="tile ${d.ai7.urgent ? 'alert' : 'ok'}" href="#ai"><div class="lab">AI ว่าด่วน (7 วัน)</div><div class="num">${num(d.ai7.urgent || 0)}</div><div class="sub">เฝ้าระวัง ${num(d.ai7.watch || 0)} · อ่านแล้ว ${num((d.ai7.none || 0) + (d.ai7.urgent || 0) + (d.ai7.watch || 0))}</div><div class="go">ดูที่ AI ตรวจ →</div></a>
-    <a class="tile" href="#db"><div class="lab">โพสต์ใหม่ 24 ชม.</div><div class="num">${num(d.new24)}</div><div class="sub">ของ Exclusive ${num(d.excl24)} โพสต์</div><div class="go">ดูฐานข้อมูล →</div></a>
-    <a class="tile ${d.blocked ? 'warn' : 'ok'}" href="#blocked"><div class="lab">เช็กไม่ได้</div><div class="num">${num(d.blocked)}</div><div class="sub">จาก ${num(d.channels)} ช่อง</div><div class="go">ดูสาเหตุ →</div></a>
-  </div>
-  <div class="grid2">
-    <div class="card"><div class="hd"><div><h3>ต้องดูตอนนี้</h3><small>โพสต์ล่าสุดที่เจอคำคู่แข่ง (ยังไม่จัดการ) และที่ AI ว่าด่วน — กดเพื่อดูข้อความเต็ม</small></div></div>
-      <div class="feed">${d.attention.length ? d.attention.map(a => `<div class="it" data-u="${esc(a.post_url)}" data-src="${a.src}" data-id="${a.id}">
-        <div class="ico ${a.src}">${a.src === 'ai' ? 'AI' : '!'}</div>
-        <div class="bd"><b>${esc(a.kol)}</b> <span class="muted small">· ${pf(a.platform)} · ${ago(a.at)}</span> <span class="chip k">${esc(a.what)}</span>
-        <p>${esc(a.text || '')}</p></div></div>`).join('') : '<div class="empty">ไม่มีเรื่องค้าง 🎉</div>'}</div></div>
-    <div>
-      <div class="card"><div class="hd"><div><h3>สิ่งที่ควรทำต่อ</h3></div></div>
-        <div class="todo">${todo.length ? todo.map(t => `<a href="${t[0]}"><span class="n" style="color:${t[1] === '!' ? '#d92d20' : 'var(--ink)'}">${t[1] === '!' ? '!' : num(t[1])}</span><span class="t"><b>${esc(t[2])}</b><small>${esc(t[3])}</small></span><span class="arr">→</span></a>`).join('') : '<div class="empty">ไม่มีงานค้าง ระบบปกติดี</div>'}</div></div>
-      <div class="card"><div class="hd"><div><h3>โพสต์ใหม่ 14 วัน แยกแพลตฟอร์ม</h3></div></div>${hbars(d.platform14)}</div>
-    </div>
-  </div>
-  <div class="card"><div class="hd"><div><h3>โพสต์ใหม่ที่ระบบเก็บได้ต่อวัน (14 วัน)</h3><small>แท่ง = โพสต์ใหม่ · จุดส้ม = เจอคำคู่แข่ง</small></div></div>
-    ${barChart(series, {unit:'โพสต์', unit2:'เจอคู่แข่ง', title:'โพสต์ใหม่ต่อวัน'})}
-    <div class="legend"><span><i style="background:var(--accent)"></i>โพสต์ใหม่</span><span><i style="background:var(--warm);border-radius:50%"></i>เจอคำคู่แข่ง</span></div></div>
-  <div class="card"><div class="hd"><div><h3>รอบตรวจล่าสุด</h3><small>ดูทุกรอบได้ที่ประวัติการตรวจ</small></div><a class="btn ghost sm" href="#log">ดูทั้งหมด →</a></div>
-    ${runTable(d.recent_runs.slice(0, 6))}</div>`;
-  V().querySelectorAll('.feed .it').forEach(el => el.onclick = () => window.open(el.dataset.u, '_blank', 'noopener'));
-  bindRuns();
+  const d = await J('/api/queue');
+  if(d.error) throw new Error(d.error);
+  if(VIEW !== 'home') return;      // moved to another page while loading
+  Q.d = d; BADGE.q_new = d.steps.new.cases; BADGE.blocked = d.sys.blocked; renderNav();
+  drawHome();
 }
+function qSys(){
+  const s = Q.d.sys, pr = s.progress, last = s.last_run;
+  const at = (last && (last.finished_at || last.started_at)) || pr.last_run || s.last_check;
+  const agentBad = s.ai && s.ai.enabled && (s.ai.agent_quiet_min == null || s.ai.agent_quiet_min > 20);
+  const bad = [];
+  if(s.line_error) bad.push(['#settings', 'ส่ง LINE ไม่สำเร็จล่าสุด', s.line_error]);
+  if(agentBad) bad.push(['#ai', 'AI ไม่ตอบ', s.ai.agent_quiet_min == null ? 'ยังไม่เคยต่อ' : `เงียบมา ${s.ai.agent_quiet_min} นาที โพสต์ใหม่จะยังไม่ถูก AI อ่าน`]);
+  return bad.map(b => `<a class="note bad" href="${b[0]}"><span><b>${b[1]}:</b> ${esc(b[2])}</span></a>`).join('') + `
+  <div class="sys"><span><i class="dot ${pr.running ? 'run' : bad.length ? 'bad' : ''}"></i>${pr.running ? `กำลังตรวจ ${pr.done}/${pr.total} ช่อง` : bad.length ? 'ระบบมีปัญหา' : 'ระบบทำงานปกติ'}</span>
+    <span>ตรวจล่าสุด<b>${at ? ago(at) : '—'}</b></span><span>รอบถัดไป<b>${s.next.at ? fmtTH(s.next.at) : esc(s.next.label || '—')}</b></span>
+    <a href="#blocked">เช็กไม่ได้<b>${num(s.blocked)} จาก ${num(s.channels)} ช่อง</b></a></div>`;
+}
+function qMark(text, brands){
+  const words = brands.flatMap(b => [b, ...(Q.d.terms[b] || [])]).filter(w => w && w.length > 1).sort((a, b) => b.length - a.length);
+  if(!words.length) return esc(text);
+  const rx = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  return text.split(rx).map((p, i) => i % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join('');
+}
+const qAt = c => c.links.filter(l => l.step === c.step);
+function qBtns(c, inDrawer){
+  const open = inDrawer ? '' : `<button class="btn ghost sm" data-a="open">${c.step === 'wait' ? 'ดูลิงก์' : 'เปิดดู'}</button>`;
+  return open + ({
+    new: '<button class="btn danger sm" data-a="competitor">คู่แข่งจริง</button><button class="btn pass sm" data-a="pass">ผ่าน</button>',
+    tell: '<button class="btn ghost sm" data-a="copy">คัดลอกข้อความแจ้ง</button><button class="btn sm" data-a="told">แจ้งแล้ว</button>',
+    wait: '<button class="btn ghost sm" data-a="copy">คัดลอกข้อความตาม</button><button class="btn pass sm" data-a="removed">ลบแล้ว</button>',
+    gone: '',
+  })[c.step];
+}
+const qChips = b => b.slice(0, 4).map(x => `<span class="chip k">${esc(x)}</span>`).join('') + (b.length > 4 ? `<span class="muted">+${b.length - 4}</span>` : '');
+function qRow(c){
+  const done = c.links.filter(l => l.step === 'gone').length;
+  const tag = c.step === 'wait' ? (c.waited_days == null ? '<span class="st off">ไม่รู้วันที่แจ้ง</span>' : `<span class="st ${c.waited_days >= 7 ? 'hot' : 'wait'}">${c.waited_days ? `รอมา ${c.waited_days} วัน` : 'แจ้งวันนี้'}</span>`)
+    : c.step === 'gone' ? (c.took_days == null ? '' : `<span class="st ok">${c.took_days ? `ลบภายใน ${c.took_days} วัน` : 'ลบในวันเดียว'}</span>`) : '';
+  const when = c.step === 'gone' ? `ลบ ${fmtTH(c.removed_at, false)}` : c.detected_at ? `เจอ ${ago(c.detected_at)}` : c.posted_at ? `โพสต์ ${fmtTH(c.posted_at, false)}` : '';
+  return `<article class="q" data-id="${esc(c.id)}"><div><div class="top"><button class="nm" data-a="open">${esc(c.kol)}</button>${qChips(c.brands)}${tag}<span>${when}</span></div>
+    <p>${c.text ? qMark(c.text, c.brands) : '<span class="faint">(ไม่มีข้อความ)</span>'}</p>
+    <div class="why"><span>${QWHY[c.why]}</span>${qAt(c).map(l => pf(l.platform)).join('')}${c.step === 'wait' && done ? `<span>ลบแล้ว ${done} จาก ${c.links.length} ลิงก์</span>` : ''}</div></div>
+    <div class="act">${qBtns(c)}</div></article>`;
+}
+function qList(){
+  const f = Q.find.trim().toLowerCase();
+  return Q.d.items.filter(c => c.step === Q.step && (!Q.kol || c.kol === Q.kol) && (!f || (c.kol + ' ' + c.brands.join(' ') + ' ' + c.text).toLowerCase().includes(f)));
+}
+function drawQueue(){
+  const list = qList(), s = Q.d.sys;
+  $('#qlist').innerHTML = (Q.kol ? `<div class="fl">ดูเฉพาะ ${esc(Q.kol)}<button data-clear>ดูทั้งหมด</button></div>` : '') +
+    (list.slice(0, Q.show).map(qRow).join('') || `<div class="empty">${Q.find || Q.kol ? 'ไม่เจอรายการที่ตรงกัน' : Q.step === 'new' ? `ตัดสินครบแล้ว${s.next.at ? ` รอบตรวจถัดไป ${fmtTH(s.next.at)}` : ''}` : 'ไม่มีรายการในขั้นนี้'}</div>`) +
+    (list.length > Q.show ? `<div style="text-align:center;padding-top:12px"><button class="btn ghost sm" data-more>ดูอีก ${num(Math.min(30, list.length - Q.show))} จากที่เหลือ ${num(list.length - Q.show)}</button></div>` : '');
+}
+function drawHome(){
+  const d = Q.d, n = d.steps.new.cases, m = d.steps.tell.cases, bm = Math.max(1, ...d.brands.map(b => b.posts));
+  V().innerHTML = head(n ? `มี ${num(n)} เรื่องรอตัดสิน` : m ? `เหลือแจ้ง KOL ${num(m)} เรื่อง` : 'ไม่มีโพสต์รอตัดสิน',
+    'โพสต์เดียวกันที่ลงหลายแพลตฟอร์มรวมเป็นเรื่องเดียว ตัดสินครั้งเดียวใช้กับทุกลิงก์') + qSys() + `
+  <div class="flow" role="tablist" aria-label="ขั้นตอนงาน">${Object.entries(QS).map(([k, [l, sub]], i) => { const st = d.steps[k];
+    return `<button role="tab" class="tile ${k === 'new' && n ? 'todo-now' : k === 'gone' ? 'done' : ''}" aria-selected="${k === Q.step}" data-s="${k}"><div class="lab"><span class="step">${i + 1}</span>${l}</div><div class="num">${num(st.cases)}</div>
+      <div class="sub">${sub}<br>${num(st.links)} ลิงก์${k === 'gone' && d.median_days != null ? ` · ปกติใช้ ${d.median_days || 'ไม่ถึง 1'} วัน` : ''}</div></button>`; }).join('')}</div>
+  <div class="grid2"><div class="card"><div class="hd"><div><h3>${QS[Q.step][0]}</h3><small>${QS[Q.step][2]}</small></div>
+      <input class="inp" id="qfind" type="search" placeholder="กรองในคิวนี้…" aria-label="กรองในคิวนี้" value="${esc(Q.find)}"></div><div id="qlist"></div></div>
+    <div><div class="card"><div class="hd"><div><h3>KOL ที่ต้องตาม</h3><small>เรียงตามลิงก์ที่แจ้งแล้วยังไม่ลบ กดเพื่อดูเฉพาะคน</small></div></div>
+      ${d.chase.slice(0, 8).map(r => `<button class="ch" data-k="${esc(r.kol)}"><span class="l"><b>${esc(r.kol)}</b><span>ยังอยู่ ${num(r.up)} · ลบแล้ว ${num(r.gone)}</span></span><span class="m"><i class="x" style="flex:${r.up}"></i>${r.gone ? `<i class="y" style="flex:${r.gone}"></i>` : ''}</span></button>`).join('') || '<div class="empty">ไม่มีใครต้องตาม</div>'}
+      ${d.chase.length > 8 ? `<a class="link small" href="#takedown">ดูทุกคนที่ติดตามการลบ →</a>` : ''}</div>
+    <div class="card"><div class="hd"><div><h3>คู่แข่งที่เจอบ่อย</h3><small>30 วัน เฉพาะโพสต์ที่ทีมยืนยันแล้ว</small></div></div>
+      ${d.brands.map(b => `<div class="hbar"><span>${esc(b.brand)}</span><span class="tr"><i style="width:${b.posts / bm * 100}%"></i></span><span class="v">${num(b.posts)}</span></div>`).join('') || '<div class="empty">ยังไม่มี</div>'}</div></div></div>`;
+  drawQueue();
+  if(Q.drawn) V().classList.add('still'); Q.drawn = true;
+  $('#qfind').oninput = e => { Q.find = e.target.value; Q.show = 30; drawQueue(); };
+}
+const qCase = el => { const id = el.closest('[data-id]').dataset.id; return Q.d.items.find(c => c.id === id); };
+function qText(c){
+  return `สวัสดีค่ะ รบกวนช่วยลบโพสต์ที่พูดถึง ${c.brands.join(', ') || 'แบรนด์อื่น'} ตามลิงก์ด้านล่างนี้ค่ะ\n${qAt(c).map(l => `- ${(PF[l.platform] || [l.platform])[0]}: ${l.url}`).join('\n')}\nขอบคุณค่ะ`;
+}
+async function qCopy(c){
+  try { await navigator.clipboard.writeText(qText(c)); toast(`คัดลอกข้อความพร้อม ${qAt(c).length} ลิงก์แล้ว`); }
+  catch(e){ toast('คัดลอกไม่ได้ ลองอีกครั้ง'); }
+}
+async function qOpen(c){
+  const key = c.id;
+  const draw = full => openDrawer(esc(c.kol), `${qChips(c.brands)} ${c.posted_at ? 'โพสต์ ' + fmtTH(c.posted_at, false) : ''}`, `
+    <div class="bar" data-id="${esc(c.id)}">${qBtns(c, true)}</div>
+    <div class="note info"><span>จับได้เพราะ: ${QWHY[c.why]}${c.verdict_by ? ` · ตัดสินโดย ${esc(c.verdict_by)}` : ''}</span></div>
+    <h3 style="font-size:14px;margin-bottom:4px">ลิงก์ทุกแพลตฟอร์ม</h3>
+    <div style="margin-bottom:18px">${c.links.map(l => `<div class="lk">${pf(l.platform)}<span class="st ${l.step === 'gone' ? 'ok' : l.step === 'new' ? 'hot' : 'wait'}">${l.edited ? 'แก้แล้ว' : QS[l.step][0]}</span>
+      ${l.step === 'wait' ? `<span class="faint small">${!l.check ? 'ยังไม่ได้เช็ก' : l.check.state === 'unknown' ? 'ระบบเช็กเองไม่ได้ ต้องเปิดดู' : 'เช็ก ' + ago(l.check.at) + ' ยังอยู่'}</span>` : ''}
+      ${/^https?:/.test(l.url) ? `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">เปิดโพสต์ ↗</a>` : ''}</div>`).join('')}</div>
+    <h3 style="font-size:14px;margin-bottom:8px">ข้อความในโพสต์</h3><div class="fulltext">${qMark(full || c.text || '(ไม่มีข้อความ)', c.brands)}</div>`);
+  draw(''); Q.open = key;
+  const post = c.links.map(l => l.post).find(Boolean);
+  if(!post) return;
+  const r = await J('/api/post?id=' + post);
+  if(r.post && r.post.caption && Q.open === key && document.body.dataset.drawer === 'open') draw(r.post.caption);
+}
+async function qAct(c, action){
+  if(Q.busy) return;
+  Q.busy = true; closeDrawer();
+  const el = [...V().querySelectorAll('.q')].find(x => x.dataset.id === c.id); if(el) el.classList.add('out');
+  try {
+    const r = await P('/api/queue/act', {action, links: qAt(c).map(l => l.id)});
+    if(r.ok) toast(`${c.kol}: ${QDO[action]}`, async () => {
+      const u = await P('/api/queue/act', {undo: r.undo});
+      toast(!u.ok ? 'เลิกทำไม่ได้แล้ว แก้ได้ที่หน้าเจอคำคู่แข่ง' : u.kept ? 'เลิกทำแล้ว ยกเว้นอันที่มีคนแก้ต่อ' : 'เลิกทำแล้ว'); vHome();
+    });
+    else toast(r.error === 'stale' ? 'มีคนจัดการเรื่องนี้ไปแล้ว' : 'บันทึกไม่สำเร็จ: ' + r.error);
+  } catch(e){ toast('บันทึกไม่สำเร็จ ลองอีกครั้ง'); }
+  Q.busy = false;
+  await vHome();
+}
+document.addEventListener('click', e => {
+  if(VIEW !== 'home' || !Q.d) return;
+  const at = s => e.target.closest(s); let x;
+  if(x = at('.flow [data-s]')){ Q.step = x.dataset.s; Q.kol = ''; Q.find = ''; Q.show = 30; drawHome(); $(`.flow [data-s="${Q.step}"]`).focus({preventScroll:true}); }
+  else if(x = at('.ch[data-k]')){ Q.kol = x.dataset.k; Q.step = 'wait'; Q.find = ''; Q.show = 30; drawHome(); }
+  else if(at('[data-clear]')){ Q.kol = ''; drawQueue(); }
+  else if(at('[data-more]')){ Q.show += 30; drawQueue(); }
+  else if(x = at('[data-a]')){ const c = qCase(x), a = x.dataset.a; if(!c) return; a === 'open' ? qOpen(c) : a === 'copy' ? qCopy(c) : qAct(c, a); }
+});
+
 
 /* ═══════════════════════════ SCAN LOG ═══════════════════════════ */
 const SCOPE = {all:['ทุกช่อง','info'], exclusive:['Exclusive','wait'], resume:['ต่อรอบค้าง','off'], history:['ย้อนหลัง','off']};
@@ -516,8 +609,8 @@ function bindRuns(){ V().querySelectorAll('tr[data-run]').forEach(tr => tr.oncli
 let LOG = {rows: [], scope: 'all', hitsOnly: false, page: 1, day: ''};
 async function vLog(){
   V().innerHTML = head('ประวัติการตรวจ', 'ทุกรอบที่ระบบตรวจ: เริ่มเมื่อไร ตรวจกี่ช่อง เจอโพสต์ใหม่เท่าไร เจอคำคู่แข่งกี่โพสต์ — กดแถวเพื่อดูว่าเจออะไรบ้าง') + '<div class="empty">กำลังโหลด…</div>';
-  const d = await J('/api/runs');
-  LOG.rows = d.runs; LOG.meta = d; LOG.page = 1;
+  const [d, o] = await Promise.all([J('/api/runs'), J('/api/overview')]);
+  LOG.over = o; LOG.rows = d.runs; LOG.meta = d; LOG.page = 1;
   drawLog();
 }
 function drawLog(){
@@ -539,6 +632,10 @@ function drawLog(){
     <div class="tile"><div class="lab">รอบทั้งหมดในบันทึก</div><div class="num">${num(LOG.rows.length)}</div><div class="sub">บันทึกจริง ${num(d.real)} · ย้อนหลัง ${num(d.history)}</div></div>
   </div>
   <div class="card"><div class="hd"><div><h3>โพสต์ใหม่ต่อรอบ (48 รอบล่าสุด)</h3><small>แท่ง = โพสต์ใหม่ที่เจอในรอบนั้น · จุดส้ม = เจอคำคู่แข่ง</small></div></div>${barChart(recent, {unit:'โพสต์', unit2:'เจอคู่แข่ง', h:180})}</div>
+  <div class="grid2">
+    <div class="card"><div class="hd"><div><h3>โพสต์ใหม่ต่อวัน (14 วัน)</h3><small>แท่ง = โพสต์ใหม่ · จุดส้ม = เจอคำคู่แข่ง</small></div></div>${barChart(LOG.over.series.map(s => ({label: s.day, short: s.day.slice(8), v: s.posts, v2: s.hits})), {unit:'โพสต์', unit2:'เจอคู่แข่ง', title:'โพสต์ใหม่ต่อวัน'})}</div>
+    <div class="card"><div class="hd"><div><h3>โพสต์ใหม่ 14 วัน แยกแพลตฟอร์ม</h3><small>24 ชม.ล่าสุด ${num(LOG.over.new24)} โพสต์ · ของ Exclusive ${num(LOG.over.excl24)}</small></div></div>${hbars(LOG.over.platform14)}</div>
+  </div>
   <div class="card">
     <div class="bar">
       <div class="seg" id="logScope">${[['all','ทั้งหมด'],['real','บันทึกจริง'],['history','ย้อนหลัง']].map(([k, l]) => `<button data-k="${k}" class="${LOG.scope === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -918,7 +1015,6 @@ const HS = {new:['ยังไม่จัดการ', 'hot'], contacted:['ต
 async function vHits(){
   STATE = await J('/api/state');
   const hits = STATE.hits, cnt = s => hits.filter(h => h.handle_status === s).length;
-  BADGE.open_hits = cnt('new'); renderNav();
   const list = HITF === 'all' ? hits : hits.filter(h => h.handle_status === HITF);
   V().innerHTML = head('เจอคำคู่แข่ง', 'โพสต์ของ KOL Exclusive ที่มีคำคู่แข่ง — เปิดดู แล้วเลือกสถานะว่าจัดการแล้วหรือยัง (ทีมกดตัดสินจาก LINE ได้ด้วย)') + `
   <div class="tiles">${Object.entries(HS).map(([k, [l]]) => `<button class="tile ${k === 'new' && cnt(k) ? 'alert' : ''}" data-f="${k}"><div class="lab">${l}</div><div class="num">${num(cnt(k))}</div></button>`).join('')}</div>
@@ -931,7 +1027,7 @@ async function vHits(){
       <td><select class="inp" data-id="${h.id}" style="padding:5px 6px;width:auto;max-width:132px">${Object.entries(HS).map(([k, [l]]) => `<option value="${k}" ${h.handle_status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
       <td><a class="link nw" href="${esc(h.post_url)}" target="_blank" rel="noopener">เปิด ↗</a></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">ไม่มีรายการ 🎉</div>'}</div>`;
   V().querySelectorAll('[data-f]').forEach(b => b.onclick = () => { HITF = b.dataset.f; vHits(); });
-  V().querySelectorAll('select[data-id]').forEach(s => s.onchange = async () => { await P('/api/hit_status', {id: s.dataset.id, status: s.value}); toast('บันทึกสถานะแล้ว'); const h = STATE.hits.find(x => x.id == s.dataset.id); if(h) h.handle_status = s.value; BADGE.open_hits = STATE.hits.filter(x => x.handle_status === 'new').length; renderNav(); });
+  V().querySelectorAll('select[data-id]').forEach(s => s.onchange = async () => { await P('/api/hit_status', {id: s.dataset.id, status: s.value}); toast('บันทึกสถานะแล้ว'); const h = STATE.hits.find(x => x.id == s.dataset.id); if(h) h.handle_status = s.value; });
 }
 let AIL = 'urgent,watch';
 async function vAi(){
@@ -1118,7 +1214,7 @@ const VIEWS = {home:vHome, hits:vHits, ai:vAi, comments:vComments, groups:vGroup
 async function route(){
   const id = (location.hash.slice(1) || 'home').split('/')[0];
   VIEW = VIEWS[id] ? id : 'home'; renderNav(); setMenu(false); closeDrawer();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); V().classList.remove('still'); Q.drawn = false;
   try { await VIEWS[VIEW](); } catch(e){ console.error(e); V().innerHTML = head('โหลดไม่สำเร็จ', esc(e.message)); }
 }
 addEventListener('hashchange', route);
@@ -1131,7 +1227,7 @@ async function pollStatus(){
       : `<small>ตรวจล่าสุด</small><b><span class="dot"></span>${ago((last && (last.finished_at || last.started_at)) || pr.last_run || d.last_check)}</b><small style="margin-top:3px">ถัดไป ${d.next.at ? fmtTH(d.next.at) : esc(d.next.label || '—')}</small>`;
     $('#nextPill').innerHTML = pr.running ? `กำลังตรวจ <b>${pr.done}/${pr.total}</b>` : `รอบถัดไป <b>${d.next.at ? fmtTH(d.next.at) : '—'}</b>`;
     $('#runBtn').style.display = pr.running ? 'none' : ''; $('#stopBtn').style.display = pr.running ? '' : 'none';
-    if(wasRunning && !pr.running && (VIEW === 'home' || VIEW === 'log')) route();
+    if(wasRunning && !pr.running){ if(VIEW === 'home') vHome(); else if(VIEW === 'log') route(); }
   } catch(e){}
 }
 $('#runBtn').onclick = async () => {
@@ -1151,7 +1247,8 @@ $('#burger').onclick = () => setMenu(document.body.dataset.menu !== 'open');
 
 route(); pollStatus(); setInterval(pollStatus, 5000);
 J('/api/me').then(m => { const n = (m.user && m.user.name) || m.api_key || '—'; $('#uname').textContent = n; $('#uav').textContent = n.slice(0, 2).toUpperCase(); });
-setInterval(() => { if(VIEW === 'home' && document.body.dataset.drawer !== 'open') vHome(); }, 60000);
+// Not while someone is reading a post, typing, or saving: redrawing would lose their place.
+setInterval(() => { if(VIEW === 'home' && document.body.dataset.drawer !== 'open' && !Q.busy && !Q.find) vHome().catch(() => {}); }, 60000);
 </script>
 </body>
 </html>
