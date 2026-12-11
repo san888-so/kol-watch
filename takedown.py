@@ -93,7 +93,18 @@ def init():
         return
     with db._lock, db._conn() as c:
         c.executescript(SCHEMA)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(takedown)")}
+        # notified_at: when the KOL was told ('' = told, date unknown).
+        # source 'web': added here from a hit marked "ติดต่อ KOL แล้ว", not
+        # from the team sheet.
+        for col in ("notified_at", "source"):
+            if col not in cols:
+                c.execute(f"ALTER TABLE takedown ADD COLUMN {col} TEXT")
     _inited = True
+
+
+def is_notified(r):
+    return r["sheet_status"] in NOTIFIED or r["notified_at"] is not None
 
 
 def post_key(url, platform):
@@ -129,14 +140,19 @@ def upsert(items):
             if not url.startswith("http"):
                 continue
             plat = (it.get("platform") or "").lower()
-            row = c.execute("SELECT id, state, gone_at FROM takedown WHERE url=?",
-                            (url,)).fetchone()
+            row = c.execute("SELECT id, state, gone_at, sheet_status, notified_at "
+                            "FROM takedown WHERE url=?", (url,)).fetchone()
             sheet = dict(post_key=post_key(url, plat), kol=(it.get("kol") or "").strip(), platform=plat,
                          round=it.get("round"), posted_date=it.get("posted_date"),
                          brand=it.get("brand"), kind=it.get("kind"),
                          action=it.get("action"), sheet_status=it.get("sheet_status"),
                          sheet_row=it.get("sheet_row"), snippet=(it.get("snippet") or "")[:1000],
-                         updated_at=now)
+                         updated_at=now, source=None)
+            if (row and it.get("sheet_status") in NOTIFIED
+                    and row["sheet_status"] not in NOTIFIED and not row["notified_at"]):
+                # The sheet changed to "told" since the last push. A link that
+                # arrives already told keeps no date: we don't know it.
+                sheet["notified_at"] = now
             chk = {}
             if it.get("state"):
                 chk = dict(state=it["state"], brand_still=it.get("brand_still"),
@@ -259,6 +275,7 @@ def check_one(url, platform):
 def recheck(only_notified=True, ids=None):
     """Re-check takedown rows. Unknown results never overwrite a known one."""
     init()
+    track_contacted()
     with _lock:
         if STATE["running"]:
             return {"error": "running"}
@@ -271,7 +288,8 @@ def recheck(only_notified=True, ids=None):
                 q += f" WHERE id IN ({','.join('?' * len(ids))})"
                 args = list(ids)
             elif only_notified:
-                q += f" WHERE sheet_status IN ({','.join('?' * len(NOTIFIED))})"
+                q += (f" WHERE sheet_status IN ({','.join('?' * len(NOTIFIED))})"
+                      " OR notified_at IS NOT NULL")
                 args = list(NOTIFIED)
             rows = [dict(r) for r in c.execute(q, args)]
         STATE["total"] = len(rows)
@@ -324,27 +342,80 @@ def recheck_async(**kw):
     return {"ok": True, "started": True}
 
 
+def track_contacted():
+    """Posts marked "ติดต่อ KOL แล้ว" in the dashboard get re-checked like the
+    ones in the team sheet. Undone marks are dropped again."""
+    init()
+    now = _now()
+    with db._lock, db._conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM takedown")]
+        by_key = {}
+        for r in rows:
+            by_key.setdefault(r["post_key"], r)
+        told = set()
+        for h in c.execute("SELECT * FROM hit WHERE kind='competitor' AND "
+                           "handle_status IN ('contacted','removed') ORDER BY id").fetchall():
+            url = (h["post_url"] or "").strip()
+            key = post_key(url, h["platform"])
+            told.add(key)
+            if h["handle_status"] != "contacted" or not url.startswith("http"):
+                continue
+            r = by_key.get(key)
+            if r is None:
+                cur = c.execute(
+                    "INSERT OR IGNORE INTO takedown (url, post_key, kol, platform, posted_date,"
+                    " brand, snippet, notified_at, source, updated_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,'web',?)",
+                    (url, key, h["kol_name"], h["platform"], (h["posted_at"] or "")[:10],
+                     h["matched_keyword"], (h["snippet"] or "")[:1000],
+                     h["contacted_at"] or "", now))
+                by_key[key] = {"id": cur.lastrowid, "notified_at": ""}
+            elif r["notified_at"] is None:
+                c.execute("UPDATE takedown SET notified_at=? WHERE id=?",
+                          (h["contacted_at"] or "", r["id"]))
+                r["notified_at"] = h["contacted_at"] or ""
+        for r in rows:
+            if r["notified_at"] is None or r["sheet_status"] in NOTIFIED or r["post_key"] in told:
+                continue
+            if r["source"] == "web":
+                c.execute("DELETE FROM takedown WHERE id=?", (r["id"],))
+            else:
+                c.execute("UPDATE takedown SET notified_at=NULL WHERE id=?", (r["id"],))
+
+
+def mark_gone(ids, who, at):
+    """The team saw for itself that the post is gone (FB/IG often can't be
+    checked without login). A later check that opens the post wins."""
+    with db._lock, db._conn() as c:
+        for i in ids:
+            c.execute("UPDATE takedown SET state='gone', brand_still=NULL, note=?, "
+                      "checked_at=?, gone_at=coalesce(gone_at, ?) WHERE id=?",
+                      (f"{who} ยืนยันว่าลบแล้ว", at, at, i))
+
+
 def sync_hits():
     """Gone → hit.removed. Notified + still up → new hits become contacted."""
     init()
     n = 0
     with db._lock, db._conn() as c:
-        rows = c.execute("SELECT url, post_key, state, sheet_status FROM takedown "
-                         "WHERE state IN ('gone','live')").fetchall()
+        rows = c.execute("SELECT url, post_key, state, sheet_status, gone_at, notified_at "
+                         "FROM takedown WHERE state IN ('gone','live')").fetchall()
         for r in rows:
             key = (r["post_key"] or "").split(":", 1)[-1]
             if not key:
                 continue
             if r["state"] == "gone":
                 new, cond = "removed", "handle_status != 'removed'"
+                col, at = "removed_at", r["gone_at"]
             elif r["sheet_status"] in NOTIFIED:
                 new, cond = "contacted", "handle_status = 'new'"
+                col, at = "contacted_at", r["notified_at"] or None
             else:
                 continue
             cur = c.execute(
-                f"UPDATE hit SET handle_status=? WHERE kind='competitor' AND {cond} AND "
+                f"UPDATE hit SET handle_status=?, {col}=? WHERE kind='competitor' AND {cond} AND "
                 "(post_url=? OR post_id=? OR instr(coalesce(post_url,''), ?) > 0)",
-                (new, r["url"], key, key))
+                (new, at, r["url"], key, key))
             n += cur.rowcount
     return n
 
@@ -367,7 +438,7 @@ def listing():
             "SELECT * FROM takedown ORDER BY kol, coalesce(sheet_row, 99999), id")]
     for r in rows:
         r["verdict"] = verdict(r)
-        r["notified"] = r["sheet_status"] in NOTIFIED
+        r["notified"] = is_notified(r)
         r["team_done"] = r["sheet_status"] in TEAM_DONE
         r["mismatch"] = r["team_done"] and r["verdict"] in ("live",)
     notified = [r for r in rows if r["notified"]]

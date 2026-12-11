@@ -17,6 +17,7 @@ import registry
 import scheduler
 import ai_review
 import takedown
+import workqueue
 import comments
 import groups
 import notify_line
@@ -98,6 +99,12 @@ def current_user(handler):
     if obj.get("via") == "account":           # shared env account (legacy)
         return obj if obj.get("u") in USERS else None
     return obj if hr_auth.is_allowed(obj.get("u")) else None
+
+
+def _who(handler):
+    """Name kept next to a verdict / status change."""
+    u = current_user(handler)
+    return (u and (u.get("n") or u.get("u"))) or _api_key_user(handler) or "web"
 
 
 def _authed(handler):
@@ -464,12 +471,18 @@ def _line_postback(ev):
         notify_line.reply_text(rt, "บันทึกแล้ว (แจ้งทุกคนไม่สำเร็จ)\n" + text)
 
 
-def api_hit_status(payload):
+def api_queue_act(payload, who):
+    if payload.get("undo"):
+        return workqueue.undo(str(payload["undo"]))
+    return workqueue.act(payload.get("action"), payload.get("links"), who)
+
+
+def api_hit_status(payload, who=None):
     hid = payload.get("id")
     status = payload.get("status")
     if not hid or status not in ("new", "contacted", "removed", "ignored"):
         return {"error": "id + valid status required"}, 400
-    db.set_hit_status(int(hid), status)
+    db.set_hit_status(int(hid), status, who)
     return {"ok": True}, 200
 
 
@@ -512,6 +525,7 @@ API_DOCS = {
     "GET": {
         "/api/state": "overview: KOLs, channels, hits, settings, last runs",
         "/api/overview": "home page numbers: tiles, 14-day series, items needing attention",
+        "/api/queue": "home work queue: competitor posts grouped into cases by step (new / tell / wait / gone)",
         "/api/runs": "scan log — every scan round (plus older rounds rebuilt from post timestamps)",
         "/api/run_detail?id=": "posts / hits / failed channels of one scan round",
         "/api/keywords": "watched competitor words, broad words, client brands, hit counts",
@@ -547,6 +561,7 @@ API_DOCS = {
         "/api/run": "run a full scan now (costs Apify credit)",
         "/api/stop": "stop a running scan",
         "/api/hit_status": "mark a hit handled {id, status}",
+        "/api/queue/act": "press a button on queue links {action: competitor|pass|told|removed, links:[id]} or {undo: token} (no LINE message)",
         "/api/takedowns": "upsert takedown links {items:[{url, kol, platform, brand, action, sheet_status, ...}]}",
         "/api/takedowns/recheck": "re-check notified takedown links now (free, no Apify) {ids?}",
         "/api/groups/config": "FB groups {groups_enabled, groups_interval_min, groups_daily_usd, groups_extra_regex, add_groups:[{url,name,kind,owner_kol}], enable:{key:bool}, fb_authors:{fb_id:kol}}",
@@ -574,6 +589,7 @@ def _ai_comments_pending(q):
                                             _q1(q, "agent", ""))}
 DASH_GET = {
     "/api/overview": lambda q: dash_api.overview(),
+    "/api/queue": lambda q: dash_api.queue(),
     "/api/progress": lambda q: {"progress": scheduler.PROGRESS,
                                 "next": dash_api.next_run(),
                                 "last": (db.list_scan_runs(1) or [None])[0],
@@ -894,7 +910,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/brand_resend":
                 r, c = api_brand_resend()
             elif path == "/api/hit_status":
-                r, c = api_hit_status(payload)
+                r, c = api_hit_status(payload, _who(self))
+            elif path == "/api/queue/act":
+                r, c = api_queue_act(payload, _who(self))
             elif path == "/api/settings":
                 r, c = api_settings(payload)
             elif path == "/api/dca_report_test":

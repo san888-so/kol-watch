@@ -304,6 +304,27 @@ def overview():
     }
 
 
+# ------------------------------------------------------------ work queue
+def queue():
+    """Home page: the work queue plus one line of system health."""
+    import workqueue
+    out = workqueue.build()
+    chans = db.list_channels()
+    try:
+        import ai_review
+        ai = ai_review.status()
+    except Exception:
+        ai = None
+    out["sys"] = {
+        "channels": len(chans),
+        "blocked": sum(c["status"] == "blocked" for c in chans),
+        "progress": scheduler.PROGRESS, "next": next_run(),
+        "last_run": (db.list_scan_runs(1) or [None])[0], "last_check": last_check(),
+        "ai": ai, "line_error": db.get_setting("line_last_error", "") or "",
+    }
+    return out
+
+
 # ------------------------------------------------------------ keywords
 def keywords():
     wl = matcher.get_watchlist()
